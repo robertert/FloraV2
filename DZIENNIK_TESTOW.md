@@ -149,8 +149,53 @@ przed poprawka skokow kursu. 22.11, 02:50-03:02 CET.
 5. Jeden znacznik nie wyznacza kursu: kurs i y wymieniaja sie miedzy soba,
    gdy kurs z glowicy jest slaby. Potrzebny drugi znacznik w innym kierunku.
 
+### Strojenie PID predkosci kol (katalog `4-strojenie-pid`, 19:01-19:10 CET)
+
+Na planszy, na kolach (bez podnoszenia robota). Przebieg `tele/pid` przez
+tunel w pelnym tempie (zwolniony z limitu 1/s).
+
+- **Prog ruszania** (tryb pwm, moc 5-9%): ok. 2,6 mm/s na 1% mocy, kola
+  stoja ponizej ok. 2,5-3% -> `pid_ks` 3. Prawe kolo ok. 15-20% wolniejsze
+  od lewego przy tej samej mocy.
+- **Sam feedforward** (`pid_kff` 0,38, kp = ki = 0), skok 150 mm/s przez 3 s:
+  lewe 155, prawe 141 mm/s przy 60% mocy - kff trafione (srednio 148),
+  roznica kol 9%.
+- **kp 0,15, ki 0,4**: szczyt lewe +7%, prawe +3% (calka nabiera bledu na
+  rampie 300 mm/s^2), po ok. 1 s oba 152-153 mm/s, na koncu skoku +1-1,5%.
+  Roznica kol wyrownana calka (ok. 4% mocy wiecej na prawe). Jazda
+  strzalkami w pid: 13,5 i 50 mm/s trzymane +-1 mm/s, zmiana kierunku
+  kola w skrecie ok. 0,3 s bez szarpania.
+- Nastawy zostaja: **kp 0,15, ki 0,4, kd 0, kff 0,38, ks 3**, `pid_acc` 300,
+  `pid_vmax` 150. Na stale do `FLORA_PID_*_DEFAULT` po tescie na trawie
+  z pelnym zbiornikiem.
+
+### Pilot - jazda do punktu (katalog `5-pilot-goto`, 19:12-19:16 CET)
+
+`pilot_en` 1, `cmd/goto` od (0, 0) po kolei: (500, 0), (500, -500),
+(1000, 1000), (-1000, -1000). Wszystkie zakonczone `done`, bez braku
+postepu i bez limitu czasu. Predkosc 62-65 mm/s (zapas na skret ponizej
+`pid_vmax`), obroty w miejscu do 153 st, kurs w jezdzie +-5 st.
+
+| Cel | Obrot | Jazda | Stanal (filtr) | Do celu |
+|---|---|---|---|---|
+| (500, 0) | - | 8 s | (442, 3) | 58 mm |
+| (500, -500) | -81 st | 7 s | (492, -442) | 59 mm |
+| (1000, 1000) | +151 st | 24 s | (978, 946) | 59 mm |
+| (-1000, -1000) | +153 st | 42 s | (-962, -954) | 59 mm |
+
+- Staje ok. 6 cm przed celem przez tolerancje dojazdu `p_tol_mm` 60.
+  Po zmianie na **20** trafia w punkty "w ramach przyblizenia" (ocena na
+  oko, bez pomiaru tasma).
+- Warianty filtra w (-1000, -1000) roznia sie o kilka cm (pelny -966/-954,
+  odometria -918/-944, odom + znacznik -858/-1003) - dokladnosc nawigacji
+  ograniczona dokladnoscia pozycji (ok. 4-6 cm z przejazdow 1-3).
+
 ### Do zrobienia po tych testach
 
+- [ ] nastawy PID na trawie z pelnym zbiornikiem, potem jako domyslne
+- [ ] pilot: zmierzyc tasma, gdzie robot fizycznie staje, przy `p_tol_mm` 20
+- [ ] opcjonalnie `pid_vmax` ok. 220 (silniki daja ok. 240 mm/s) - pilot
+      ok. 135 mm/s zamiast 65
 - [ ] `cam_x_mm` zmierzyc z dokladnoscia do 1 cm
 - [ ] drugi znacznik (lewy albo tylny bok planszy)
 - [ ] sprawdzic na nagranych danych podloge niepewnosci kursu glowicy

@@ -1,0 +1,7 @@
+time,source,boot,lvl,msg,t_ms,tag
+2026-11-22T18:11:14.896+00:00,tele,False,W,kompas sloneczny pominiety: za malo swiatla (nie slonce?),700662,nav
+2026-11-22T18:11:43.315+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,729549,flora_link
+2026-11-22T18:12:10.724+00:00,tele,False,W,pilot_en = 1,756502,autocfg
+2026-11-22T18:14:04.282+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,870359,flora_link
+2026-11-22T18:14:11.450+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,877549,flora_link
+2026-11-22T18:16:22.829+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,1009049,flora_link

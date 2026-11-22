@@ -55,6 +55,14 @@ static uint32_t topic_hash(const char *t)
     return h ? h : 1;
 }
 
+/** Tematy do strojenia i testow jazdy ida w pelnym tempie (tylko w trakcie
+ *  jazdy): przebieg PID co 100 ms i stan pilota co 500 ms. Bez tego
+ *  strojenie przez tunel nie ma sensu - jedna probka na sekunde. */
+static bool full_rate(const char *subtopic)
+{
+    return strcmp(subtopic, "tele/pid") == 0 || strcmp(subtopic, "tele/pilot") == 0;
+}
+
 /** true, gdy temat byl wyslany za niedawno. Zaklada trzymana blokade. */
 static bool too_soon(const char *subtopic)
 {
@@ -104,7 +112,7 @@ static esp_err_t proxy_pub(const char *subtopic, const void *data, size_t len,
     }
     esp_err_t ret = ESP_OK;
     const bool prio = is_priority(subtopic, qos, retain);
-    if (!prio && too_soon(subtopic)) {
+    if (!prio && !full_rate(subtopic) && too_soon(subtopic)) {
         s_throttled++;
         xSemaphoreGive(s_wlock);
         return ESP_OK;          /* celowo pominiete, nie blad */
