@@ -1,5 +1,7 @@
 # TODO
 
+Dokumentacja projektu: przeglad po angielsku w [`README.md`](README.md), architektura w [`docs/ARCHITEKTURA.md`](docs/ARCHITEKTURA.md).
+
 ## PCB glowicy - nastepna wersja
 
 - **RST muxa (TCA9548A, U4 pin 5) na wolny GPIO** (np. GPIO1 albo GPIO2,
@@ -84,7 +86,7 @@ Testy lokalizacji zrodla (patrz `field_ut` w head/mag, 1 Hz):
 ## Funkcje autonomiczne - napisane 17.11.2026, do sprawdzenia na sprzecie
 
 W firmware bryly, domyslnie wylaczone (przelaczniki w `hub_autocfg.h`,
-tabela w README). Testy hostowe przechodza, na robocie NIC z tego jeszcze
+tabela w docs/PRZEWODNIK.md). Testy hostowe przechodza, na robocie NIC z tego jeszcze
 nie jechalo. Kolejnosc prob: `TESTY_RECZNE.md`, punkt 8.
 
 - [ ] straznik (`guard_en`): punkty 1-4 z listy nizej
@@ -94,6 +96,12 @@ nie jechalo. Kolejnosc prob: `TESTY_RECZNE.md`, punkt 8.
 - [ ] sen (`sleep_en`) i klucz MDD10A (`mdd_key_en`, czeka na modul klucza)
 
 Swiadomie pominiete, do dopisania pozniej:
+- **skan palikow celowany** (pomysl z 22.11.2026): dzis skan (`cmd/scan`,
+  `p_scan_stop`, `p_scan_sigma`, `flora_scan.h`) to pelne kolo krokami
+  z postojami, ok. 25-45 s. Robot zna mape palikow i swoja poze, wiec przy
+  malej niepewnosci kursu moglby obrocic sie tylko w strone palikow, ktore
+  powinien widziec (w zasiegu kamery, najblizsze najpierw) - kilka sekund.
+  Pelne kolo zostaje dla duzej niepewnosci, gdy nie wiadomo, gdzie patrzec;
 - karty w panelu (`tools/dashboard`) - na razie `mosquitto_sub` / `mosquitto_pub`;
 - stan szukania slonca (postoj, przerwa po nieudanym szukaniu) ginie przy
   glebokim snie - do przeniesienia do pamieci RTC, gdy sen w dzien bedzie uzywany;

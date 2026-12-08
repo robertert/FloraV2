@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 DEFAULT_MEASUREMENTS = [
     # warianty filtra pozycji (tele/pose, tele/pose_<nazwa>)
     "pose", "pose_odom", "pose_head", "pose_head_sun", "pose_odom_tags", "pose_no_odom",
+    "pose_gyro_tags",
     # pomiary
     "tags", "attitude", "mag", "drive", "pid", "pilot", "power", "sonar",
     # kalibracje i diagnostyka

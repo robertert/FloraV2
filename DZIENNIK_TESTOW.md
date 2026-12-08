@@ -1,5 +1,7 @@
 # Dziennik testow
 
+Dokumentacja projektu: przeglad po angielsku w [`README.md`](README.md), architektura w [`docs/ARCHITEKTURA.md`](docs/ARCHITEKTURA.md).
+
 Co bylo testowane, w jakich ustawieniach, co wyszlo i co z tego wynika.
 Najnowsze wpisy na gorze. Listy kontrolne do odhaczania sa w
 `TESTY_RECZNE.md` - tu jest historia.

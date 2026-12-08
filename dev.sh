@@ -132,7 +132,8 @@ Uzycie: ./dev.sh <node|hub|tagcam> <komenda> [argumenty do idf.py]
 Jednostki:
   hub           bryla (naped, zasilanie, podlewanie, siec)
   node          glowica masztu (czujniki, kamera przednia, przekazywanie)
-  tagcam        modul kamery znacznikow (w maszcie, nad glowica)
+  tagcam        modul kamery (w maszcie, nad glowica)
+  veml_test     test jednego VEML7700 na golym ESP (tools/veml_test)
 
 Komendy:
   build         zbuduj projekt
@@ -182,6 +183,9 @@ target="${1:-}"
 case "$target" in
 	node | hub | tagcam)
 		PROJECT_DIR="$REPO_DIR/$target"
+		;;
+	veml_test)
+		PROJECT_DIR="$REPO_DIR/tools/veml_test"
 		;;
 	"")
 		usage >&2

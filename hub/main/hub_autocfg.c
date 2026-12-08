@@ -50,6 +50,11 @@ static const struct {
     [HUB_AC_P_VMAX]     = { "p_vmax",     G_PILOT, 120, 30, 500, false },
     [HUB_AC_P_WMAX]     = { "p_wmax",     G_PILOT, 25, 5, 90, false },
     [HUB_AC_P_TOL_MM]   = { "p_tol_mm",   G_PILOT, 60, 20, 500, false },
+    /* Skan palikow (hub_pilot.h): po dojezdzie, przy duzej niepewnosci. */
+    [HUB_AC_P_SCAN_STOP]  = { "p_scan_stop",  G_PILOT, 0, 0, 1, true },
+    [HUB_AC_P_SCAN_SIGMA] = { "p_scan_sigma", G_PILOT, 0, 0, 2000, true },
+    [HUB_AC_P_SCAN_STEP]  = { "p_scan_step",  G_PILOT, 50, 20, 180, true },
+    [HUB_AC_P_SCAN_DWELL] = { "p_scan_dwell", G_PILOT, 3, 1, 20, false },
 
     [HUB_AC_W_DRY]      = { "w_dry",      G_WATER, 35, 5, 90, false },
     [HUB_AC_W_WET]      = { "w_wet",      G_WATER, 55, 10, 95, false },

@@ -58,6 +58,7 @@
 #define HUB_NAV_SRC_HEAD  (1u << 1)
 #define HUB_NAV_SRC_SUN   (1u << 2)
 #define HUB_NAV_SRC_TAGS  (1u << 3)
+#define HUB_NAV_SRC_GYRO  (1u << 4)
 
 typedef struct {
     const char *name;

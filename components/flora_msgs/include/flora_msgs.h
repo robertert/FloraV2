@@ -123,7 +123,7 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
     uint32_t timestamp_us;   /**< zegar glowicy w chwili odczytu IMU */
     uint16_t heading_cdeg;   /**< kurs kompasowy, CW od polnocy magnetycznej, centystopnie, 0..35999 */
-    int16_t  rate_z_cdps;    /**< tempo zmiany kursu (dodatnie CW, w prawo), centy-dps (+-327 dps) */
+    int16_t  rate_z_cdps;    /**< tempo zmiany kursu (dodatnie CW, w prawo), centy-dps (+-327 dps), od 22.11.2026 po odjeciu dryfu z filtra glowicy */
     int16_t  pitch_cdeg;     /**< pochylenie, centystopnie */
     int16_t  roll_cdeg;      /**< przechyl, centystopnie */
     uint8_t  quality;        /**< 0..100, pewnosc kursu (zgodnosc wstecz; liczone z sigma) */

@@ -1,344 +1,320 @@
-# Doniczka-robot
+# Flora: an autonomous mobile IoT platform for plant care
 
-Autonomiczna, solarna, mobilna doniczka: jezdzi po trawniku za sloncem, mierzy
-warunki i sama podlewa rosline. Praca inzynierska AGH, termin styczen 2027.
+[![host tests](https://github.com/robertert/FloraV2/actions/workflows/tests.yml/badge.svg)](https://github.com/robertert/FloraV2/actions/workflows/tests.yml)
 
-Cos nie dziala przy uruchamianiu? Zacznij od `CZESTE_BLEDY.md`.
+A solar-powered robotic plant pot that lives outdoors on a home lawn. It moves
+to sunnier spots on its own, knows where it is within the garden, avoids
+obstacles, monitors the plant and the weather, and waters the plant from an
+onboard tank. The owner only sets up the work area once and refills the water
+every one to three weeks; everything else, including telemetry, remote control
+and firmware updates, goes through a self-hosted IoT backend.
 
-## Uklad repozytorium
+Engineering thesis: *Design and Implementation of an Autonomous Mobile IoT
+Platform for Monitoring and Optimizing Plant Growth Conditions*, AGH University
+of Krakow, Computer Science and Intelligent Systems, 2026.
 
-Jedno repo, dwie jednostki polaczone UART-em przez maszt, wspolne sterowniki.
+<p align="center">
+  <img src="docs/img/robot_model.jpg" width="420" alt="CAD model of the robot">
+</p>
 
-```
-components/        sterowniki dzielone przez obie jednostki
-  flora_board/     mapa pinow bryly + przeliczniki odometrii
-  flora_motors/    naped na Cytron MDD10A (PWM + DIR)
-  flora_encoders/  enkodery kwadraturowe na PCNT
-  flora_ina226/    pomiar pradu i napiecia szyny 12V
-  flora_msgs/      kontrakt wiadomosci UART (wspolny dla obu stron)
-hub/               BRYLA: ESP32-S3 DevKitC-1 N16R8
-                   naped, odometria, zasilanie, podlewanie, telemetria
-node/              GLOWICA MASZTU: ESP32-S3 z gniazdem kamery (do kupienia)
-                   kompas sloneczny, BME280, IMU, czujnik deszczu
-```
+## At a glance
 
-Nazwy katalogow `hub` i `node` pochodza z wczesniejszej wersji projektu.
-`hub` to jednostka DOLNA, `node` to GLOWICA.
-
-Wspolne komponenty trafiaja do obu projektow przez `EXTRA_COMPONENT_DIRS`
-ustawione w `CMakeLists.txt` kazdej jednostki.
-
-## Wymagania
-
-ESP-IDF **v6.1**, zainstalowane przez EIM w `~/.espressif/v6.1/esp-idf`.
-Obie jednostki to ESP32-S3.
-
-## Praca z projektem
-
-`./dev.sh` sam wciaga srodowisko ESP-IDF i wykrywa port, wiec nie trzeba
-niczego sourcowac:
-
-```sh
-./dev.sh hub build      # zbuduj bryle
-./dev.sh hub fm         # build + flash + monitor, najczestszy cykl
-./dev.sh hub monitor    # sama konsola, wyjscie Ctrl+]
-./dev.sh hub menuconfig
-./dev.sh ports          # co widac na USB
-./dev.sh help           # pelna lista komend
-```
-
-Nieznane komendy leca wprost do `idf.py`, np. `./dev.sh hub partition-table`.
-
-Przy dwoch podlaczonych plytkach trzeba wskazac port:
-`FLORA_PORT=/dev/cu.usbmodem101 ./dev.sh hub fm`.
-
-## Debug przez MQTT
-
-Bryla publikuje wszystko, co do niej dociera (wlasne czujniki i wiadomosci
-glowicy), pod `flora/robot1/tele/*` i `flora/robot1/head/*`, a komendy
-przyjmuje z `flora/robot1/cmd/*` (opis w `hub/main/hub_remote.h`).
-
-1. Broker na Macu (`brew install mosquitto`):
-   `mosquitto -c tools/dashboard/mosquitto.conf -v`
-2. Adres brokera dla robota to IP Maca w tej samej sieci:
-   `FLORA_MQTT_URI_DEFAULT` w `flora_board.h` albo klucz `mqtt_uri` w NVS.
-3. Panel: otworz `tools/dashboard/index.html` w przegladarce, adres
-   `ws://<ip-maca>:9001`. Strzalki na klawiaturze jada, spacja to STOP.
-4. Z terminala: `mosquitto_sub -t 'flora/robot1/#' -v`,
-   `mosquitto_pub -t flora/robot1/cmd/pump -m on`.
-
-Naped z panelu staje sam po 1,5 s bez odswiezenia komendy (dead-man),
-wiec zerwane WiFi nie zostawi jadacego robota.
-
-**Do jakiego brokera laczy sie robot** - po kolei, az ktorys odpowie:
-
-1. ustawienia z NVS (zmieniane zdalnie, patrz nizej),
-2. serwer wkompilowany w firmware (`FLORA_MQTT_URI_DEFAULT` w `flora_board.h`,
-   TLS, login `robot1`, haslo z NVS - w kodzie go nie ma),
-3. broker na Macu po nazwie mDNS (`Roberts-MacBook-Pro.local`), bez hasel.
-
-Haslo brokera trzeba wpisac raz (`cmd/config/mqtt_pass`, z lokalnego panelu,
-gdy robot jest na brokerze Maca). Przezywa zwykle flashowanie, znika dopiero
-po `erase-flash`.
-
-**Ustawienia zdalnie** (karta "Ustawienia" w panelu albo z terminala), zapis
-do NVS, siec i broker dzialaja po restarcie:
-
-```sh
-mosquitto_pub -t flora/robot1/cmd/config/mqtt_uri -m mqtt://172.20.10.14:1883
-mosquitto_pub -t flora/robot1/cmd/reboot -m 1
-```
-
-Klucze: `wifi_ssid`, `wifi_pass`, `mqtt_uri`, `mqtt_user`, `mqtt_pass`,
-`soil_dry`, `soil_wet`; wartosc `-` kasuje ustawienie. Zly adres albo haslo
-w NVS nie wymaga podlaczania kabla - robot przejdzie do kolejnych prob.
-
-**Diagnostyka zdalna** (`hub/main/hub_diag.c`):
-
-- `tele/log` - ostrzezenia i bledy z logu ESP (poziomy W i E). Kolejka
-  trzyma je takze bez polaczenia, wiec bledy z uruchamiania i z przerwy w
-  sieci wychodza po polaczeniu. Konsola USB dostaje wszystko jak dotad.
-- `tele/boot` (retain) - wersja firmware, data budowania, powod ostatniego
-  restartu (`panic`, `task_wdt`, `brownout`... = awaria) i licznik startow.
-
-Wersja firmware pochodzi z tagu `hub-vX.Y.Z` (`git tag hub-v0.1.0`); bez
-niego jest skrot commita. Tagi `server-v...` sa dla serwera i do firmware
-nie trafiaja.
-
-**Historia** (Telegraf + InfluxDB + Grafana w Dockerze):
-
-```sh
-cd tools/telemetry && docker compose up -d
-```
-
-Grafana pod http://localhost:3001 (admin / flora-admin), dashboard
-"Flora robot". Wersja na serwer (broker z TLS i haslami, Grafana i
-panel za HTTPS): `tools/server/README.md`. Hasla domyslne sa tylko do laptopa - na serwer ustaw wlasne
-w `tools/telemetry/.env` (`INFLUX_PASSWORD`, `INFLUX_TOKEN`, `GRAFANA_PASSWORD`).
-
-## Glowica w sieci
-
-Glowica ma wlasne WiFi i polaczenie z brokerem (`node/main/head_net.c`),
-niezalezne od UART-u w maszcie - da sie ja debugowac bez kabla i takze wtedy,
-gdy lacze z bryla nie dziala. Ten sam login co bryla (`robot1`), ta sama baza
-tematow, osobne nazwy:
-
-| Temat | Co |
+| | |
 |---|---|
-| `headstatus` | `online` / `offline` (retain + testament) |
-| `head/log` | logi W i E, caly start, wiecej na zadanie |
-| `head/boot` | wersja, powod restartu, licznik startow |
-| `head/ota` | stan aktualizacji |
-| `headcmd/<x>` | komendy, odpowiedz w `headack/<x>` |
+| **Robot** | 3D-printed ASA body, 658 x 360 x 275 mm, about 84 cm tall with the mast, under 15 kg with plant and full tank |
+| **Compute** | three ESP32-S3 microcontrollers (body, mast head, obstacle camera) |
+| **Firmware** | C on ESP-IDF 6.1 and FreeRTOS, about 27k lines, 37 components |
+| **Localization** | wheel odometry, gyro-stabilized heading, sun compass and AprilTag landmarks fused in an extended Kalman filter |
+| **Vision** | AprilTag detection and camera-based free-space detection, both running on the microcontrollers |
+| **Energy** | 20 W solar panel, LiFePO4 12.8 V 12 Ah battery, switchable power domains, deep sleep, no docking station |
+| **IoT** | MQTT over TLS, InfluxDB, Grafana, web control panel, OTA updates with rollback, all in Docker on a VPS |
+| **Tooling** | Fusion 360, KiCad, Bambu Lab printer, Python prototypes, GitHub Actions CI/CD |
 
-Komendy: `log` (`"slow D"`), `reboot`, `ota` (`latest` albo `head-v1.2.0`),
-`config/<klucz>` (`wifi_ssid`, `wifi_pass`, `mqtt_uri`, `mqtt_user`,
-`mqtt_pass`; `-` kasuje, dziala po restarcie).
+## How it works
 
-```sh
-mosquitto_sub -t 'flora/robot1/head/log' -v
-mosquitto_pub -t flora/robot1/headcmd/log -m 'slow D'
+A typical day: after waking up, the robot measures light, air temperature,
+humidity and pressure, soil moisture and battery state. If the plant has been
+in shade for longer than a set time and enough time has passed since the last
+move, it looks for a sunnier spot inside the work area. When the soil gets too
+dry, it waters the plant in small doses, waiting for the water to soak in
+between them. After dark, or when the battery is low, it limits itself to
+periodic measurements and deep sleep.
+
+The work area is a rectangle on the lawn marked by posts with AprilTag
+markers in its corners. The markers define the map coordinate frame and let
+the robot correct the position it estimates from odometry.
+
+## System architecture
+
+```mermaid
+flowchart LR
+  subgraph Robot
+    direction TB
+    subgraph Mast head
+      HEAD[Head ESP32-S3<br/>ICM-20948 IMU, 4x VEML7700<br/>sun compass, BME280,<br/>68° camera: AprilTags]
+      OBS[Obstacle camera ESP32-S3<br/>160° camera facing down<br/>free-space detection]
+    end
+    BODY[Body ESP32-S3<br/>drive and encoders, sonars,<br/>soil, water level, pump,<br/>power measurement,<br/>position EKF, decisions]
+    OBS -- UART --> HEAD
+    HEAD -- "UART (one cable inside the mast)" --> BODY
+  end
+  BODY -- WiFi, MQTT/TLS --> SRV[(Server, Docker<br/>Mosquitto, Telegraf,<br/>InfluxDB, Grafana,<br/>web panel, OTA files)]
+  USER[Browser] --> SRV
 ```
 
-W panelu: kropka "glowica" u gory, karty "Start glowicy" i "Glowica: serwis
-i OTA", a logi obu jednostek sa na jednej liscie z filtrem.
+The functions are split across three microcontrollers because of physical
+constraints:
 
-**Pierwsze uruchomienie.** Haslo brokera glowica trzyma we wlasnym NVS, wiec
-trzeba je wpisac raz: bez hasla glowica laczy sie z brokerem na Macu
-(krok 1 w "Debug przez MQTT"), tam `headcmd/config/mqtt_pass`, potem
-`headcmd/reboot`. Wspolne klocki z bryla: `components/flora_net`,
-`flora_diag`, `flora_ota`. Wylacznik: `FLORA_HEAD_NET_DEFAULT` w
-`flora_head_board.h`.
+1. **Heading sensors on the mast.** The magnetometer has to be away from the
+   motors and drive currents, so the IMU sits at the top of a carbon-fiber
+   mast (a steel tube would disturb the field).
+2. **Sun compass on top.** It needs an unobstructed view of the sky.
+3. **Two cameras, two processors.** Marker detection and obstacle detection
+   need different lenses, pixel formats and a lot of CPU each, and the
+   ESP32-S3 has a single camera interface.
+4. **Position estimation and decisions in the body.** The encoders and the
+   motor driver are wired there, so the speed loop and the pose filter use
+   encoder data without link latency, drive protections keep working if the
+   mast link fails, and the mast can be powered off to save energy without
+   losing the robot's position.
 
-## Aktualizacja przez siec (OTA)
+Units exchange raw measurements with their uncertainty rather than finished
+results: the camera sends range and bearing to each marker, the head sends a
+heading with its standard deviation, and the filter in the body weighs them.
 
-Bryla ma dwa sloty aplikacji (`hub/partitions.csv`). Nowa wersja laduje do
-wolnego, a stara zostaje jako zapas:
+## Key design decisions
 
-1. `git tag hub-v1.2.0 && git push origin hub-v1.2.0` - CI buduje firmware i
-   wrzuca go na serwer (`tools/server/README.md`, sekcja OTA).
-2. Panel, karta "Aktualizacja (OTA)": "aktualizuj do najnowszej" albo
-   konkretna wersja. Naped i pompka musza stac.
-3. Robot pobiera po HTTPS z serwera, sprawdza SHA-256 z manifestem i sie
-   restartuje. Postep i wynik na `tele/ota`.
-4. Nowa wersja startuje "na probe": potwierdza sie sama po minucie stabilnego
-   polaczenia z brokerem. Bez polaczenia przez 5 min albo po awarii przed
-   potwierdzeniem bootloader wraca do poprzedniej, a `tele/boot` pokazuje ja
-   w `rolled_back`.
-
-Glowica dziala tak samo, z wlasnymi tagami: `git tag head-v0.1.0`, karta
-"Glowica: serwis i OTA" w panelu, postep na `head/ota`, sloty w
-`node/partitions.csv`. Nic jej nie blokuje (nie ma napedu ani pompki).
-
-Tablicy partycji nie da sie zmienic przez OTA. Zmiana `hub/partitions.csv`
-albo `node/partitions.csv` oznacza flashowanie kablem. NVS lezy w tym samym miejscu co w dawnym ukladzie,
-wiec przejscie na OTA nie kasuje hasla brokera ani kalibracji.
-
-## Podglad kamery i zbieranie danych
-
-Glowica w trybie podgladu stawia serwer HTTP i nadaje strumien MJPEG. Adres
-pojawia sie w logu po starcie (`./dev.sh node monitor`):
-
-```
-http://<ip-glowicy>/      zywy obraz w przegladarce
-http://<ip-glowicy>/jpg   jedna klatka, np. curl -o kadr.jpg http://<ip>/jpg
-```
-
-**Domyslnie obraz NIE jest dostepny przez siec.** Glowica wstaje bez WiFi i
-bez serwera HTTP: obrazu nikt nie oglada, a jedynym odbiorca jest detektor
-przeszkod. Radio na solarnej glowicy to najwiekszy pojedynczy pobor, a serwer
-HTTP ma wyzszy priorytet niz wizja i walczy z nia o kamere (zmierzone: przy
-otwartej stronie czas na klatke skakal z 233 ms na 1728 ms). Linker wyrzuca
-wtedy caly stos sieciowy, wiec obraz aplikacji schodzi z 1034 kB do 398 kB.
-
-Podglad wlacza sie przez `FLORA_HEAD_CAM_NET_DEFAULT 1` w `flora_head_board.h`
-i przeflashowanie - do wycelowania kamery, zebrania klatek albo ustawienia jej
-wysokosci. Wtedy dopiero dziala ponizsze:
-
-Kamera przyjmuje JEDEN format na uruchomienie, wiec glowica ma dwa tryby i
-przelacza je przez `http://<ip>/mode?v=jpeg` albo `?v=raw` (zapis do NVS i
-restart, okolo dwoch sekund):
-
-| tryb | do czego | endpointy |
+| Decision | Rejected alternatives | Rationale |
 |---|---|---|
-| `jpeg` | celowanie kamery, ocena ostrosci | `/stream`, `/jpg` |
-| `raw` | zbieranie zbioru, 320x240 RGB565 | `/raw` |
+| Solar power only, no docking station; user refills water | docking station with charging and water refill | no garden infrastructure and no return-to-base navigation; the robot's energy use is small compared with the panel's yield |
+| LiFePO4 battery | Li-ion, AGM | better thermal safety than Li-ion in a sun-heated enclosure, many cycles, lighter than AGM |
+| Differential drive with two casters, turning in place | four-wheel drive, tracks, arc turns | simplest kinematics; at low speed off-road drives do not pay for their weight and power; turning in place gives a predictable path near obstacles and the area boundary |
+| Odometry + inertial sensors + sun compass + AprilTags on posts | RTK GNSS, perimeter wire | low cost, no base station, nothing to bury; a few markers are enough to correct drift in a small area |
+| Work area as a rectangle in a frame defined by the posts, no map | SLAM | a small predefined area does not need mapping; known marker positions simplify estimation and verification |
+| Sensors and marker camera on a removable mast | sensors in the body | magnetometer away from the drive, open sky view, camera sees markers above the grass and the plant, mast removable for transport |
+| Downward camera plus ultrasonic rangers for obstacles | rangers only, LiDAR | rangers have a dead zone and a narrow field of view; LiDAR is expensive and power-hungry |
+| Self-hosted server with MQTT | commercial IoT cloud, HTTP | lightweight publish/subscribe for constrained devices, full control of the data, no fees or limits, open-source data stack |
 
-Zbior zbieramy w trybie **raw**, nie JPEG: kompresja podprobkowuje chrominancje
-4:2:0 i doklada artefakty blokow, czyli psuje dokladnie ten sygnal, na ktorym
-stoi wykrywanie przeszkod. Prototyp na Macu musi widziec te same bajty, ktore
-zobaczy pozniej algorytm na ESP.
+## Mechanical design
 
-## Narzedzia wizyjne (`tools/vision/`)
+The body is printed in UV-resistant ASA on a 256 x 256 mm printer bed, so it
+is split into modules that are solvent-welded and bolted together; the walls
+are the load-bearing structure (no metal frame) to stay within the 15 kg
+budget. The body has three zones along its length: the pot sits low in a
+recess above one caster, which lowers the center of mass; a sealed tub holds
+the removable 3 l water tank in the middle, with a drain to the lawn so a leak
+never reaches the inside; the battery, electronics and the mast socket are at
+the front, next to the cameras and rangers. Water and electronics are strictly
+separated, and the target ingress protection is IP65 (gland seals, EPDM cord
+in the lid, a breather membrane).
 
-Zadnych zaleznosci z pip - sama biblioteka standardowa Pythona i `mosquitto_sub`
-z brew.
+<p align="center">
+  <img src="docs/img/body_zones.jpg" width="440" alt="Body cross-section: pot, water tank, electronics">
+  <img src="docs/img/drivetrain_bottom.jpg" width="300" alt="Drivetrain seen from below">
+</p>
 
-```sh
-# zbieranie: klatki + migawka telemetrii z MQTT do kazdej
-collect.py --host 192.168.1.42 --surface kostka --light slonce --raw
-collect.py --host 192.168.1.42 --surface beton --light cien --raw --no-mqtt
+The drivetrain was sized for driving uphill with acceleration: with an assumed
+rolling-resistance coefficient of 0.15 on grass, a 5° design slope needs
+about 1.21 N·m per wheel, 39% of stall torque, so the 270:1 gear ratio was
+chosen over 394:1 (it reaches the 150 mm/s working speed, and traction, not
+torque, limits the climbable slope to about 6°).
 
-# prototyp wykrywania: nakladka PNG + linia JSON na klatke
-ground.py data/20261101-kostka-slonce/*.rgb565
+The mast is a 20 mm carbon-fiber tube with an anti-rotation lock, because
+any rotation of the head relative to the body would look like a heading
+change. The head is a sealed cylinder with a transparent acrylic dome over the
+sun-compass cross; the marker camera looks forward through a side window,
+tilted 7° down, and the obstacle camera looks down through the floor. The
+air sensor sits below the head in a Stevenson-screen style shelter.
 
-# syntetyczne klatki o znanej odpowiedzi, do testow bez kamery
-synth.py /tmp/test.rgb565 --joints --shadow 90 --obstacle -50,80,24
+<p align="center">
+  <img src="docs/img/mast.jpg" width="150" alt="Mast with head and sensor shelter">
+  <img src="docs/img/head_section.jpg" width="320" alt="Head cross-section">
+  <img src="docs/img/sun_compass_top.jpg" width="240" alt="Sun compass cross with four light sensors">
+</p>
+
+## Power system
+
+```mermaid
+flowchart LR
+  PV[Solar panel 20 W] --> CHG[CN3722 charger<br/>constant-voltage MPPT]
+  CHG --> BAT[LiFePO4 12.8 V 12 Ah<br/>with BMS]
+  BAT --> SW[Main switch, fuse] --> INA[INA226<br/>voltage and current] --> BUS[+12 V bus]
+  BUS --> MP[MP1584 5 V<br/>body ESP32 and sensors]
+  BUS --> K1[High-side switch] --> XL[XL4015 5 V<br/>mast: head and camera]
+  BUS --> K2[High-side switch] --> MDD[MDD10A motor driver<br/>2x JGB37-520]
+  BUS --> PUMP[Peristaltic pump<br/>low-side MOSFET]
 ```
 
-`ground.py` pracuje na siatce POLARNEJ wokol srodka kadru, bo kamera patrzy
-prosto w dol: PIERSCIEN to odleglosc (0 najblizej), WYCINEK to kierunek
-(16 sztuk, od lewej do prawej, jak `sectors[]` w kontrakcie). W wyniku `12`
-znaczy czysto do konca zasiegu, a `-1` nieznane. Przelacznik `--grid` rysuje
-granice i numery wycinkow wprost na kadrze - bez tego trzeba liczyc wycinki
-palcem po ekranie. Sesje lezą w `tools/vision/data/` i NIE sa w repo.
+Loads that do not need to run all the time are switched off: the mast
+(including its converter) and the motor driver, which alone would draw about
+15 Wh per day at idle. The switches are high-side P-MOSFETs driven through an
+NPN transistor, with resistors that keep every actuator off while the
+microcontroller resets; switching the positive rail rather than ground avoids
+powering the mast through the UART lines. Battery state is estimated from
+voltage with thresholds placed on the steep parts of the LiFePO4 discharge
+curve, and the BMS is only a last line of defense.
 
-## Testy hostowe
+## Electronics
 
-Filtry, kalibracje, regulator i logika funkcji autonomicznych to czysty C -
-sprawdzane na komputerze, takze
-w CI przy kazdym pushu (`.github/workflows/tests.yml`), z AddressSanitizer
-i UBSan:
+| Unit | Board | Connected hardware |
+|---|---|---|
+| **Body** | ESP32-S3-DevKitC-1, 16 MB flash, 8 MB PSRAM | Cytron MDD10A driver and Hall encoders on the hardware pulse counter (11,880 counts per wheel turn), 3x waterproof ultrasonic rangers, INA226, DS18B20 on the battery, capacitive soil moisture sensor, XKC-Y25 non-contact water level, pump driver, two power switches |
+| **Head** | Freenove ESP32-S3 WROVER CAM | OV5640 camera 68°, ICM-20948 (accelerometer, gyro, AK09916 magnetometer), BME280, TCA9548A multiplexer with 4x VEML7700 (fixed I2C address), two UARTs |
+| **Obstacle camera** | Freenove ESP32-S3 WROVER CAM | OV5640 camera 160° facing down, UART to the head |
 
-```sh
-sh tools/host_tests.sh
+Two custom PCBs designed in KiCad replace the breadboard wiring of the test
+platform. Motor currents run on a separate mounting plate, not through the
+microcontroller board.
+
+<p align="center">
+  <img src="docs/img/pcb_body.png" width="400" alt="Body PCB">
+  <img src="docs/img/pcb_head.png" width="400" alt="Head PCB">
+</p>
+
+## Software architecture
+
+All logic (filters, calibrations, controllers, autonomy decisions, vision) is
+written as plain C components with no ESP-IDF dependency and tested on a
+computer; the firmware of each unit only connects them to hardware and
+FreeRTOS tasks. The same filter code runs on the robot, in unit tests and in
+a replay tool that re-runs recorded drives on a laptop.
+
+| Area | Components (`components/`) |
+|---|---|
+| Position estimation | `flora_nav`: extended Kalman filter, navigation core running several sensor-combination variants in parallel, sun ephemeris, sun-compass gating, log replay |
+| Heading | `flora_heading`: Kalman filter of heading and gyro bias, 3D magnetometer calibration, magnetic disturbance detection |
+| Vision | `flora_tags` (AprilTag 36h11), `flora_ground` (free-space detection), `flora_camera` |
+| Motion control | `flora_pid` (PI with feed-forward and static friction), `flora_pilot` (go-to-point, landmark scan), `flora_motors`, `flora_encoders` |
+| Decision layer | `flora_guard`, `flora_water`, `flora_seek`, `flora_mission`, `flora_energy` |
+| Communication | `flora_link` (framed UART with CRC, ACK and retries), `flora_msgs` (versioned message contract), `flora_mqtt`, `flora_net`, `flora_ota`, `flora_diag` |
+| Drivers | `flora_icm20948`, `flora_veml7700`, `flora_bme280`, `flora_ina226`, `flora_i2cmux`, `flora_sonar`, `flora_soil`, `flora_level`, `flora_temp`, `flora_pump`, `flora_pwrsw`, `flora_store` |
+
+### Main subsystems
+
+- **Inter-unit link.** A framed binary protocol over UART with CRC, sequence
+  numbers and acknowledged, retried commands; a versioned message contract
+  shared by all three units with compile-time size checks; the head relays
+  the obstacle camera's frames, since a single cable runs down the mast.
+- **Drive control.** A 50 Hz per-wheel speed loop (PI, feed-forward and a
+  static-friction term) with an acceleration ramp; stall detection from
+  encoders and bus current; a hold timer on every speed command so a stuck
+  task cannot leave the robot driving.
+- **Heading.** A Kalman filter on the head fuses the gyro with the
+  magnetometer and estimates gyro bias, with zero-velocity updates while the
+  robot stands still. The magnetometer calibration is 3D (hard and soft iron)
+  and uses the site's magnetic inclination; a disturbance detector drops the
+  magnetometer near steel. A heading that started without a magnetometer
+  stays relative and cannot be overwritten by it.
+- **Position.** A 4-state EKF `[x, y, theta, b]`, where `b` is the compass
+  heading of the map's X axis. Odometry drives the prediction; heading, sun
+  compass and AprilTag range and bearing are gated updates. A heading jump not
+  seen by the gyro shifts only the reference `b`, never the robot's pose.
+  Several variants with different sensor sets run side by side for
+  comparison, and the pose survives restarts.
+- **Vision.** The head converts frames to grayscale, corrects the mirrored
+  sensor and detects AprilTags at full 320x240 resolution, with camera
+  mounting (yaw, height above the tags) compensated at runtime. The obstacle
+  camera learns what the ground looks like near the robot in every frame and
+  finds where that stops, on a polar grid, comparing chromaticity so shadows
+  are not obstacles; the result is the distance to the nearest obstacle in
+  16 sectors.
+- **Decision layer.** A drive guard (directional obstacle veto, tilt,
+  voltage, stale data), a go-to-point pilot, sun seeking that escapes shade
+  by probing points away from the sun inside the work area, watering with
+  hysteresis, dosing, soak time, daily limits and failure detection, and
+  energy modes with deep sleep. Each behavior has its own runtime switch and
+  is off by default.
+- **Safety.** Every motor command goes through one choke point that asks the
+  guard every cycle; a stale verdict means no permission. Speed is capped at
+  0.15 m/s; after a controller reset the motors and the pump stay off.
+
+### IoT platform
+
+- **Telemetry and control.** Every sensor reading, filter state and log
+  warning is published over MQTT with TLS and authentication; commands are
+  acknowledged; parameters and calibrations live in NVS and can be changed
+  remotely without reflashing.
+- **Backend.** Caddy (HTTPS), Mosquitto, Telegraf, InfluxDB and Grafana in
+  Docker on a VPS, deployed by GitHub Actions from version tags with a health
+  check and automatic rollback.
+- **Web panel.** Live telemetry, manual driving with a dead-man switch,
+  calibrations, settings and a live map with the robot's pose, uncertainty,
+  filter variant trails, landmarks and click-to-go.
+- **Over-the-air updates.** A git tag makes CI build the firmware and publish
+  it to the server; the robot downloads it over HTTPS, checks its SHA-256,
+  boots on probation and rolls back automatically if it cannot reach the
+  broker.
+
+## Methodology
+
+The project was built incrementally: component bring-up on a breadboard, a
+test platform integrating drive, power and sensors, custom PCBs and the mast
+integrating all three units, indoor tests on a marked grid, and finally the
+target enclosure and outdoor tests. The software logic was developed and
+checked on a computer in parallel, before it reached the hardware.
+
+- **Host tests** for every algorithm component run with AddressSanitizer and
+  UBSan on each push (`sh tools/host_tests.sh`).
+- **Parity tests** check the C vision code against its Python prototype on
+  recorded frames.
+- **Recording and replay** of drives lets the position filter be re-run and
+  tuned on a laptop without driving the robot.
+
+## Repository layout
+
+```
+hub/            body firmware (ESP-IDF application)
+node/           mast head firmware
+tagcam/         obstacle camera firmware
+components/     shared components: pure C algorithms and drivers
+tools/
+  dashboard/    web control panel (single HTML file)
+  server/       Docker backend and deployment
+  telemetry/    Telegraf and Grafana configuration, data export
+  rec/          drive recording and plotting
+  vision/       Python vision prototypes and data collection
+  host_tests.sh host test runner
+schemat/        KiCad schematics and PCBs
+docs/           architecture and guides (Polish), figures
+.github/        CI: host tests, firmware builds, server deployment
 ```
 
-## Nagrywanie i odtwarzanie przejazdow (`tools/rec/`)
+Directory names `hub` and `node` come from an earlier version of the
+project: `hub` is the body unit, `node` is the mast head.
 
-Bryla na `cmd/rec on` wysyla na `rec/data` surowe wejscia nawigacji z kazdego
-taktu (enkodery, kurs i zyro z glowicy, slonce, znaczniki). Na komputerze ten
-sam kod filtra (`components/flora_nav`, `flora_navcore`) liczy je od nowa -
-bez zmian wychodzi to samo co na robocie, a ze zmienionym strojeniem albo
-kalibracja widac, co by bylo, na tym samym przejezdzie.
+## Building
 
-```sh
-tools/rec/record.py --start -o kwadrat.log      # Ctrl+C konczy
-cd components/flora_nav/host
-cc -O2 -Wall -I../include -o replay replay.c ../flora_navcore.c \
-   ../flora_ekf.c ../flora_sun.c ../flora_sungate.c -lm
-./replay --end "0 0" kwadrat.log                 # blad zamkniecia kazdego wariantu
-./replay --head-floor 6 --deadband 3 kwadrat.log # inne strojenie
-./replay --csv traj.csv kwadrat.log && ../../../tools/rec/plot.py traj.csv --tags kwadrat.log
-sh replay_test.sh                                # test toru na syntetycznym nagraniu
-```
-
-Format linii: `components/flora_nav/include/flora_navlog.h`. Nagrania nie sa w repo.
-
-## Wykrywanie przeszkod
-
-Modul tagcam (kamera 160 stopni w dol) liczy 16 odleglosci i wysyla je
-przez glowice w dol jako `FLORA_MSG_OBSTACLES` (`components/flora_ground`
-plus `tagcam/main/main.c`, 4 Hz). Bryla publikuje je na `head/obstacles`.
-Do 21.11.2026 robila to glowica, a tagcam szukal znacznikow - role kamer
-zostaly zamienione.
-
-Nie uczymy sie, jak wyglada przeszkoda - w kazdej klatce od nowa uczymy sie,
-jak wyglada PODLOZE tuz przy kamerze, i szukamy, gdzie przestaje tak wygladac.
-Dlatego to samo dziala na kostce, betonie i trawie bez zadnego uczenia.
-Porownanie idzie po BARWIE, nie po jasnosci, zeby cien nie byl przeszkoda.
-
-Zanim sektory zaczna niesc centymetry, trzeba zmierzyc wysokosc obiektywu nad
-ziemia i wpisac ja w `FLORA_HEAD_CAM_HEIGHT_MM`. Bez tego ida jako "nie wiem".
-
-Rdzen algorytmu nie zalezy od ESP-IDF i kompiluje sie zwyklym gcc, co sluzy
-do sprawdzania, czy wersja na robocie liczy to samo co prototyp:
+Requires ESP-IDF v6.1. The helper script sets up the environment and finds
+the serial port:
 
 ```sh
-cd components/flora_ground/host
-cc -O2 -I../include -o runner runner.c ../flora_ground.c -lm
-./runner --r-in 2 ../../../tools/vision/data/<sesja>/*.rgb565
+./dev.sh hub build            # body firmware
+./dev.sh node fm              # build, flash and monitor the mast head
+./dev.sh tagcam fm            # obstacle camera
+sh tools/host_tests.sh        # host tests with sanitizers
+./dev.sh help                 # all commands
 ```
 
-Po KAZDEJ zmianie algorytmu porownaj wynik z `tools/vision/ground.py` na tych
-samych klatkach. Uwaga: harness NIE wykryje bledow pamieci, bo na komputerze
-stos ma megabajty - tak przeszlo przepelnienie stosu, ktore na ESP wywalalo
-zadanie po dwoch sekundach.
+## Documentation
 
-## Funkcje autonomiczne (domyslnie WYLACZONE)
+Detailed documentation is in Polish:
 
-Kod petli wysokiego poziomu jest w firmware bryly, ale kazda funkcja ma
-wlasny przelacznik w NVS i po wgraniu wszystkie sa na 0 - robot zachowuje
-sie jak bez nich. Wlaczanie pojedynczo, bez flashowania:
+| Document | Contents |
+|---|---|
+| [`docs/ARCHITEKTURA.md`](docs/ARCHITEKTURA.md) | complete system architecture: hardware, protocols, algorithms, decision layer, backend, design decisions |
+| [`docs/PRZEWODNIK.md`](docs/PRZEWODNIK.md) | working with the project: MQTT debugging, OTA, camera preview, tools |
+| [`TESTY_RECZNE.md`](TESTY_RECZNE.md) | hardware bring-up and calibration checklists |
+| [`CZESTE_BLEDY.md`](CZESTE_BLEDY.md) | troubleshooting: symptoms, causes, checks |
+| [`TODO.md`](TODO.md) | roadmap |
 
-```sh
-mosquitto_pub -t flora/robot1/cmd/config/guard_en -m 1
-mosquitto_sub -t 'flora/robot1/config_auto' -v    # stan przelacznikow
-```
+## Status
 
-| Przelacznik | Co wlacza | Logika (czysty C, test hostowy) | Na robocie | Stan |
-|---|---|---|---|---|
-| `guard_en` | straznik napedu: weto przeszkod (kamera, sonary), przechyl, napiecie, stare dane | `flora_guard` | `hub_safety` | `tele/safety` |
-| `pilot_en` | jazda do punktu: `cmd/goto "x y [th]"`, `cmd/turn "th"` | `flora_pilot` | `hub_pilot` | `tele/pilot` |
-| `water_en` | podlewanie z histereza wilgotnosci | `flora_water` | `hub_water` | `tele/water` |
-| `mission_en` | szukanie slonca: ucieczka z cienia w granicach `cmd/area` | `flora_seek`, `flora_mission` | `hub_mission` | `tele/mission` |
-| `sleep_en` | gleboki sen i wylaczanie masztu wg napiecia i pory | `flora_energy` | `hub_power` | `tele/energy` |
-| `mdd_key_en` | klucz 12 V sterownika MDD10A na GPIO42 | - | `hub_power` | - |
+The system runs on the test platform: all three units, localization with
+AprilTags, the speed loop and go-to-point navigation, obstacle detection,
+telemetry, OTA and the backend. In progress: the target enclosure, bring-up
+on grass with landmark posts, and enabling the autonomous behaviors one by
+one.
 
-Progi i pelna lista kluczy: `hub/main/hub_autocfg.h`. Opis kazdego modulu
-w jego naglowku. Kolejnosc wlaczania i testy: `TESTY_RECZNE.md`, punkt 8.
+## Author
 
-Wszystkie zadania mocy na silniki ida przez `hub_drive` (`hub_drive_set_power`,
-`hub_drive_set_speed`), ktory pyta straznika o zgode - takze reczna jazda
-z panelu i kalibracje. Przy `guard_en = 0` straznik zawsze sie zgadza.
-
-Spiacego robota wylacza sie wiadomoscia z retain, ktora odbierze po
-najblizszym wybudzeniu:
-`mosquitto_pub -r -t flora/robot1/cmd/config/sleep_en -m 0`.
-
-## Stan
-
-Bryla ma naped z petla predkosci, odometrie i EKF pozycji, pomiar pradu,
-czujniki (gleba, poziom wody, dalmierze, DS18B20), telemetrie MQTT, OTA
-i zdalne sterowanie z panelu. Glowica ma fuzje kursu, kompas sloneczny,
-BME280, oba lacza UART i kamere pozioma 68 stopni, ktora wykrywa znaczniki
-AprilTag (`node/main/head_tags.c`). Osobna plytka w maszcie (tagcam) ma
-kamere OV5640 160 stopni patrzaca w dol i wykrywa przeszkody: 16 sektorow
-idzie przez glowice do bryly (centymetry dopiero po wpisaniu wysokosci
-obiektywu).
-
-Petle wysokiego poziomu (straznik, jazda do punktu, podlewanie, szukanie
-slonca, sen) sa napisane i przetestowane na komputerze, ale NIE sprawdzone
-na sprzecie i domyslnie wylaczone - patrz wyzej.
-
-**Uwaga przy uruchamianiu testu napedu: kola musza byc w powietrzu.**
+Robert Jacak, AGH University of Krakow.

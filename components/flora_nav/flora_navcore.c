@@ -13,6 +13,7 @@
 #define HEAD FLORA_NAVCORE_SRC_HEAD
 #define SUN  FLORA_NAVCORE_SRC_SUN
 #define TAGS FLORA_NAVCORE_SRC_TAGS
+#define GYRO FLORA_NAVCORE_SRC_GYRO
 
 /* Dopisanie kombinacji = jedna linijka (i FLORA_NAVCORE_VARIANTS).
  * Wariant 0 to glowny wynik; nazwa trafia do tematu MQTT tele/pose_<nazwa>,
@@ -27,6 +28,8 @@ static const struct {
     { "head_sun",  ODOM | HEAD | SUN },
     { "odom_tags", ODOM | TAGS },
     { "no_odom",   HEAD | SUN | TAGS },
+    /* Jak odom_tags, ale obrot z zyroskopu (odpornosc na poslizg kol). */
+    { "gyro_tags", ODOM | GYRO | TAGS },
 };
 
 void flora_navcore_init(flora_navcore_t *c, const flora_navcore_tuning_t *tun,
@@ -297,7 +300,11 @@ bool flora_navcore_step(flora_navcore_t *c, const flora_navcore_in_t *in)
 
     for (int i = 0; i < FLORA_NAVCORE_VARIANTS; i++) {
         flora_navcore_variant_t *v = &c->v[i];
-        if (v->src & ODOM) {
+        if ((v->src & ODOM) && (v->src & GYRO) && c->gyro_ok) {
+            const float var = c->tun.gyro_q * dt +
+                              (c->tun.gyro_scale * dth_gyro) * (c->tun.gyro_scale * dth_gyro);
+            flora_ekf_predict_odom_gyro(&v->ekf, dl, dr, dth_gyro, var, dt);
+        } else if (v->src & ODOM) {
             flora_ekf_predict_odom(&v->ekf, dl, dr, dt);
             /* Zyroskop jest zrodlem glowicy - wariant "odom" zostaje czysty. */
             if ((v->src & HEAD) && c->gyro_ok) {

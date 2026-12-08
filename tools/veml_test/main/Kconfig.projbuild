@@ -1,0 +1,8 @@
+menu "Test VEML7700"
+    config VEML_TEST_SDA
+        int "GPIO SDA"
+        default 8
+    config VEML_TEST_SCL
+        int "GPIO SCL"
+        default 9
+endmenu

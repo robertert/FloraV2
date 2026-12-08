@@ -253,6 +253,7 @@ static void on_cmd(const char *topic, size_t topic_len,
     esp_err_t err;
     if      (strcmp(cmd, "drive") == 0)       { err = cmd_drive(arg); }
     else if (strcmp(cmd, "goto") == 0)        { err = hub_pilot_cmd_goto(arg); }
+    else if (strcmp(cmd, "scan") == 0)        { err = hub_pilot_scan(); }
     else if (strcmp(cmd, "turn") == 0)        { err = hub_pilot_cmd_turn(arg); }
     else if (strcmp(cmd, "area") == 0)        { err = hub_autocfg_area_cmd(arg); }
     else if (strcmp(cmd, "mission") == 0)     { err = hub_mission_cmd(arg); }

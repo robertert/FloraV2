@@ -136,6 +136,22 @@ void flora_ekf_set_pose(flora_ekf_t *ekf, float x_mm, float y_mm, float th_rad,
 void flora_ekf_predict_odom(flora_ekf_t *ekf, float ds_l, float ds_r, float dt_s);
 
 /**
+ * Krok predykcji: DROGA z kol, OBROT z zyroskopu (22.11.2026).
+ *
+ * Lekki poslizg kola (trawa, skret) psuje przede wszystkim kat liczony
+ * z roznicy drog kol, a blad kata rosnie z kazdym metrem w bok. Zyroskop
+ * nie ma poslizgu - mierzy prawdziwy obrot robota. Droga srodka (srednia
+ * obu kol) jest na poslizg duzo mniej wrazliwa. Slaboscia zyroskopu jest
+ * dryf; ten idzie w var_dth.
+ *
+ * @param dth_gyro_rad  obrot w tym kroku, CCW dodatni (MINUS przyrost
+ *                      kursu kompasowego z glowicy)
+ * @param var_dth       wariancja obrotu [rad^2] (szum + dryf + blad skali)
+ */
+void flora_ekf_predict_odom_gyro(flora_ekf_t *ekf, float ds_l, float ds_r,
+                                 float dth_gyro_rad, float var_dth, float dt_s);
+
+/**
  * Krok predykcji BEZ odometrii - do porownania wariantow w terenie.
  *
  * Odometria to w tym filtrze krok predykcji, nie zwykly pomiar, wiec jej

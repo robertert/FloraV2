@@ -253,6 +253,9 @@ static esp_err_t camera_up(void)
  */
 static esp_err_t cam_acquire(void)
 {
+    if (!s_cam_lock) {
+        return ESP_ERR_INVALID_STATE;     /* kamera nigdy nie wstala */
+    }
     xSemaphoreTake(s_cam_lock, portMAX_DELAY);
     if (!flora_camera_is_ready()) {
         esp_err_t r = camera_up();
@@ -290,7 +293,10 @@ static void idle_check(void *arg)
 
 bool bringup_cam_is_raw_mode(void)
 {
-    return s_mode == MODE_RAW;
+    /* Tylko gdy kamera naprawde wstala - sam tryb z NVS nie wystarcza
+     * (23.11.2026: podglad bez WiFi konczyl sie przed startem kamery,
+     * a wizja wolala potem kamere bez blokady i glowica sie wywracala). */
+    return s_mode == MODE_RAW && s_cam_lock != NULL;
 }
 
 esp_err_t bringup_cam_frame_begin(flora_camera_frame_t *out)
@@ -727,17 +733,21 @@ esp_err_t bringup_cam_preview(void)
     ESP_LOGI(TAG, "--- podglad kamery, tryb %s ---",
              s_mode == MODE_RAW ? "raw (RGB565)" : "jpeg");
 
-    esp_err_t r = wifi_up();
+    /* Najpierw kamera: wizja (znaczniki) ma dzialac takze bez sieci.
+     * Podglad to dodatek - brak WiFi wylacza tylko jego. */
+    esp_err_t r = camera_stage();
     if (r != ESP_OK) {
         return r;
     }
-    if ((r = camera_stage()) != ESP_OK) {
-        return r;
+    r = wifi_up();
+    if (r != ESP_OK) {
+        ESP_LOGW(TAG, "  bez WiFi - podglad niedostepny, kamera i wizja dzialaja");
+        return ESP_OK;
     }
-
     if ((r = server_up()) != ESP_OK) {
-        flora_camera_deinit();
-        return r;
+        ESP_LOGW(TAG, "  serwer podgladu nie wstal (%s) - kamera i wizja dzialaja",
+                 esp_err_to_name(r));
+        return ESP_OK;
     }
 
     flora_wifi_info_t info;

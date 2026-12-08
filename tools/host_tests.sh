@@ -7,7 +7,7 @@
 # Domyslnie z AddressSanitizer i UBSan: lapia wyjscie poza tablice, uzycie
 # zwolnionej pamieci i niezdefiniowane zachowanie, ktorych sam wynik testu
 # nie pokaze. NIE lapia przepelnienia stosu zadania na ESP - na komputerze
-# stos ma megabajty (patrz README, wykrywanie przeszkod).
+# stos ma megabajty (patrz docs/PRZEWODNIK.md, wykrywanie przeszkod).
 set -eu
 cd "$(dirname "$0")/../components"
 
@@ -58,6 +58,9 @@ done
 $CC $CFLAGS -Iflora_mission/include -Iflora_seek/include -o "$OUT/mission" \
     flora_mission/host/test.c flora_mission/flora_mission.c flora_seek/flora_seek.c -lm
 run mission "$OUT/mission"
+# shellcheck disable=SC2086
+$CC $CFLAGS -Iflora_pilot/include -o "$OUT/scan" flora_pilot/host/test_scan.c flora_pilot/flora_scan.c -lm
+run scan "$OUT/scan"
 
 # Tunel MQTT przez UART (tymczasowy, bryla bez WiFi).
 # shellcheck disable=SC2086

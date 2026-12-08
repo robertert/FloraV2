@@ -26,8 +26,11 @@ extern "C" {
 #define FLORA_NAVCORE_SRC_HEAD  (1u << 1)   /**< kurs i zyroskop z glowicy */
 #define FLORA_NAVCORE_SRC_SUN   (1u << 2)
 #define FLORA_NAVCORE_SRC_TAGS  (1u << 3)
+/** Obrot w predykcji z zyroskopu glowicy zamiast z roznicy kol (droga
+ *  dalej z kol). Bez swiezego zyroskopu wariant wraca do samych kol. */
+#define FLORA_NAVCORE_SRC_GYRO  (1u << 4)
 
-#define FLORA_NAVCORE_VARIANTS    6
+#define FLORA_NAVCORE_VARIANTS    7
 #define FLORA_NAVCORE_MAX_TAGS    16
 #define FLORA_NAVCORE_MAX_DETS    4
 #define FLORA_NAVCORE_STILL_TICKS 25   /**< 0,5 s przy 50 Hz */
@@ -62,6 +65,11 @@ typedef struct {
      * Prawdziwy obrot robota widzi zyroskop, wiec go to nie dotyczy.
      */
     float head_jump_deg;
+    /** Zyroskop w predykcji (SRC_GYRO): bladzenie kata [rad^2/s] (resztkowy
+     *  dryf po ZUPT; 4,6e-5 = ok. 3 st na minute jazdy) i blad skali
+     *  (wzgledny, do obrotu w kroku). */
+    float gyro_q;
+    float gyro_scale;
 } flora_navcore_tuning_t;
 
 #define FLORA_NAVCORE_DEFAULT_TUNING()                        \
@@ -79,6 +87,8 @@ typedef struct {
         .static_q_xy          = 1.0e4f,                       \
         .static_q_th          = 0.5236f * 0.5236f,            \
         .head_jump_deg        = 20.0f,                        \
+        .gyro_q               = 4.6e-5f,                      \
+        .gyro_scale           = 0.01f,                        \
     }
 
 /** ATTITUDE z glowicy, juz rozpakowane. */

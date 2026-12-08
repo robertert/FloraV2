@@ -8,6 +8,16 @@
      patrz mosquitto.conf obok). Otwierany wprost z dysku, bez serwera. -->
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
+  /* ---- mapa ---- */
+  .mapwrap { padding: 12px 16px; }
+  .mapbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
+  .mapbar label { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+  .mapbar .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  #map { width: 100%; height: calc(100vh - var(--hdr) - 120px); min-height: 320px;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+         touch-action: none; cursor: grab; display: block; }
+  #map.goto { cursor: crosshair; }
+  #mapinfo { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 1.4em; }
   :root {
     --bg: #111418; --panel: #1a1f25; --line: #2a313a; --text: #e3e7ec;
     --muted: #8a94a0; --ok: #3fb950; --bad: #f85149; --warn: #d29922; --accent: #4c9aff;
@@ -156,6 +166,7 @@
   </div>
   <nav class="tabs" id="tabs">
     <button data-tab="jazda">Jazda</button>
+    <button data-tab="mapa">Mapa</button>
     <button data-tab="bryla">Bryla (dol)</button>
     <button data-tab="glowica">Glowica (gora)</button>
     <button data-tab="kalib">Kalibracje</button>
@@ -257,6 +268,22 @@
 </div>
 
 <!-- ================= BRYLA ================= -->
+<div class="tab" data-tab="mapa" hidden>
+  <div class="mapwrap">
+    <div class="mapbar">
+      <button id="map-home" title="kwadrat 10 x 10 m wokol (0, 0)">10 x 10 m</button>
+      <button id="map-fit" title="dopasuj widok do robota, palikow i obszaru">dopasuj</button>
+      <button id="map-follow" title="widok jedzie za robotem">za robotem</button>
+      <button id="map-clear" title="czysci narysowane slady">wyczysc slad</button>
+      <button id="map-scan" title="cmd/scan: obrot krokami w miejscu, szuka palikow">skanuj</button>
+      <button id="map-goto" title="wlacz, potem kliknij na mapie: cmd/goto (wymaga pilot_en 1 i trybu pid)">jedz do punktu</button>
+      <span id="map-vars"></span>
+    </div>
+    <canvas id="map"></canvas>
+    <div id="mapinfo"></div>
+  </div>
+</div>
+
 <div class="tab grid" data-tab="bryla" hidden>
   <div class="subhead">Czujniki i wykonawcze bryly <span class="muted">tele/* - mierzy i publikuje sama bryla</span></div>
   <section class="card" data-topic="tele/power" data-kind="live"><h2>Zasilanie <span class="age"></span></h2>
@@ -418,6 +445,11 @@
         <option value="cam_y_mm"></option>
         <option value="cam_yaw_deg"></option>
         <option value="cam_h_mm"></option>
+        <option value="p_tol_mm"></option>
+        <option value="p_scan_stop"></option>
+        <option value="p_scan_sigma"></option>
+        <option value="p_scan_step"></option>
+        <option value="p_scan_dwell"></option>
         <option value="tag_h_mm"></option>
         <option value="site_lat"></option>
         <option value="site_lon"></option>
@@ -443,6 +475,7 @@
       <input id="cmd-name" list="cmd-names" placeholder="komenda" style="width:110px" autocomplete="off">
       <datalist id="cmd-names">
         <option value="track_cal"></option>
+        <option value="scan"></option>
         <option value="tag"></option>
         <option value="pose_reset"></option>
         <option value="mag_cal"></option>
@@ -662,9 +695,14 @@ function onMessage(topic, buf) {
     return;
   }
 
+  if (rel.startsWith("config_tags/") && text === "") {   /* palik usuniety */
+    mapMsg(rel, null);
+    return;
+  }
   let data;
   try { data = JSON.parse(text); } catch (e) { return; }
   lastSeen[rel] = Date.now();
+  mapMsg(rel, data);
 
   /* Ten sam temat moze miec karte w kilku zakladkach (np. orientacja
    * w Jezdzie i w Glowicy) - odswiezamy wszystkie. */
@@ -888,6 +926,7 @@ function showTab(name) {
     b.classList.toggle("on", b.dataset.tab === name);
   }
   save("flora.tab", name);
+  if (name === "mapa") { mapResize(); }
   if (location.hash.slice(1) !== name) { history.replaceState(null, "", "#" + name); }
   drawPlots();
 }
@@ -904,6 +943,292 @@ if (matchMedia("(min-width: 761px)").matches) { $("drive-more").open = true; }
 new ResizeObserver(() => {
   document.documentElement.style.setProperty("--hdr", $("hdr").offsetHeight + "px");
 }).observe($("hdr"));
+
+
+/* ================= MAPA =================
+ * Widok z gory na uklad mapy robota (tele/pose): +x do gory ekranu (przod
+ * przy zerowaniu, strona znacznika na planszy), +y w lewo. Paliki z
+ * config_tags/<id>, obszar pracy z config_seek.area, slady wariantow filtra,
+ * aktualnie widziane znaczniki (head/tags) jako promienie z kamery.
+ * Klik w trybie "jedz do punktu" wysyla cmd/goto "x y".
+ */
+const MAP_VARS = [
+  { topic: "tele/pose",           name: "pelny",            color: "#4c9aff", on: true },
+  { topic: "tele/pose_odom_tags", name: "odom + znacznik",  color: "#3fb950", on: false },
+  { topic: "tele/pose_odom",      name: "odometria",        color: "#d29922", on: false },
+  { topic: "tele/pose_head",      name: "odom + glowica",   color: "#c678dd", on: false },
+  { topic: "tele/pose_gyro_tags", name: "zyro + znacznik",  color: "#56b6c2", on: false },
+];
+const MAP_TRAIL = 3000;   /* punktow sladu na wariant */
+const mapS = {
+  tags: {}, area: null, cam: { x: 295, y: 0, yaw: 0, dh: 0 }, seen: null, seenAt: 0,
+  pose: {}, trail: {}, view: { cx: 0, cy: 0, ppm: 0.25 }, follow: false,
+  gotoMode: false, target: null, drag: null, dirty: true,
+};
+for (const v of MAP_VARS) {
+  const st = load("flora.map." + v.topic, null);   /* localStorage trzyma tekst */
+  if (st !== null) { v.on = st === "true"; }
+  mapS.trail[v.topic] = [];
+}
+
+function mapMsg(rel, d) {
+  if (rel.startsWith("config_tags/")) {
+    const id = rel.slice(12);
+    if (d && typeof d.x_mm === "number") { mapS.tags[id] = { x: d.x_mm, y: d.y_mm }; }
+    else { delete mapS.tags[id]; }
+  } else if (rel === "config_seek") {
+    mapS.area = Array.isArray(d.area) ? d.area : null;
+  } else if (rel === "config_nav") {
+    if (typeof d.cam_x_mm === "number") {
+      mapS.cam = { x: d.cam_x_mm, y: d.cam_y_mm || 0, yaw: d.cam_yaw_deg || 0,
+                   dh: (d.cam_h_mm || 0) - (d.tag_h_mm || 0) };
+    }
+  } else if (rel === "head/tags") {
+    mapS.seen = d.tags || []; mapS.seenAt = Date.now();
+  } else if (mapS.trail[rel] !== undefined && typeof d.x_mm === "number") {
+    mapS.pose[rel] = d;
+    const tr = mapS.trail[rel];
+    const last = tr[tr.length - 1];
+    if (!last || Math.hypot(last.x - d.x_mm, last.y - d.y_mm) > 5) {
+      tr.push({ x: d.x_mm, y: d.y_mm });
+      if (tr.length > MAP_TRAIL) { tr.shift(); }
+    }
+    if (rel === "tele/pose" && mapS.follow) { mapS.view.cx = d.x_mm; mapS.view.cy = d.y_mm; }
+  } else if (rel === "tele/pilot") {
+    if (d.state === "done" || d.state === "failed" || d.state === "idle") { mapS.target = null; }
+  } else {
+    return;
+  }
+  mapS.dirty = true;
+}
+
+/* mapa (x, y) [mm] <-> ekran [px]: x do gory, y w lewo */
+function m2s(x, y) {
+  const c = $("map"), v = mapS.view;
+  return [c.width / 2 - (y - v.cy) * v.ppm, c.height / 2 - (x - v.cx) * v.ppm];
+}
+function s2m(px, py) {
+  const c = $("map"), v = mapS.view;
+  return [v.cx - (py - c.height / 2) / v.ppm, v.cy - (px - c.width / 2) / v.ppm];
+}
+
+function mapResize() {
+  const c = $("map");
+  const r = c.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.round(r.width * dpr));
+  c.height = Math.max(1, Math.round(r.height * dpr));
+  mapS.dirty = true;
+}
+
+/** Widok startowy: kwadrat MAP_SPAN_MM x MAP_SPAN_MM wokol (0, 0) mapy. */
+const MAP_SPAN_MM = 10000;
+function mapHome() {
+  const c = $("map");
+  mapS.view.cx = 0; mapS.view.cy = 0;
+  mapS.view.ppm = Math.min(c.width, c.height) / MAP_SPAN_MM;
+  mapS.dirty = true;
+}
+
+function mapFit() {
+  const pts = [];
+  for (const t of Object.values(mapS.tags)) { pts.push([t.x, t.y]); }
+  if (mapS.area) { pts.push([mapS.area[0], mapS.area[1]], [mapS.area[2], mapS.area[3]]); }
+  const p = mapS.pose["tele/pose"];
+  if (p) { pts.push([p.x_mm, p.y_mm]); }
+  if (!pts.length) { pts.push([0, 0]); }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const c = $("map"), pad = 600;
+  mapS.view.cx = (x0 + x1) / 2; mapS.view.cy = (y0 + y1) / 2;
+  mapS.view.ppm = Math.min(c.width / (y1 - y0 + 2 * pad), c.height / (x1 - x0 + 2 * pad));
+  mapS.dirty = true;
+}
+
+function mapDraw() {
+  const tab = document.querySelector('.tab[data-tab="mapa"]');
+  if (!mapS.dirty || !tab || tab.hidden) { return; }
+  mapS.dirty = false;
+  const c = $("map"), g = c.getContext("2d"), v = mapS.view;
+  const dpr = window.devicePixelRatio || 1;
+  const css = getComputedStyle(document.documentElement);
+  const col = (n) => css.getPropertyValue(n).trim();
+  g.clearRect(0, 0, c.width, c.height);
+
+  /* siatka: co 0,5 m, co 1 m mocniej; przy malym zoomie rzadziej */
+  let step = 500;
+  while (step * v.ppm < 18 * dpr) { step *= 2; }
+  const [xa, ya] = s2m(0, c.height), [xb, yb] = s2m(c.width, 0);
+  g.lineWidth = 1;
+  for (let x = Math.floor(xa / step) * step; x <= xb; x += step) {
+    const [, sy] = m2s(x, 0);
+    g.strokeStyle = x === 0 ? col("--muted") : (x % (2 * step) === 0 ? "#2f3742" : "#232a32");
+    g.beginPath(); g.moveTo(0, sy); g.lineTo(c.width, sy); g.stroke();
+  }
+  for (let y = Math.floor(yb / step) * step; y <= ya; y += step) {
+    const [sx] = m2s(0, y);
+    g.strokeStyle = y === 0 ? col("--muted") : (y % (2 * step) === 0 ? "#2f3742" : "#232a32");
+    g.beginPath(); g.moveTo(sx, 0); g.lineTo(sx, c.height); g.stroke();
+  }
+  g.fillStyle = col("--muted");
+  g.font = (11 * dpr) + "px ui-monospace, monospace";
+  for (let x = Math.floor(xa / step) * step; x <= xb; x += 2 * step) {
+    const [, sy] = m2s(x, 0);
+    g.fillText((x / 1000).toFixed(step < 1000 ? 1 : 0) + " m", 4 * dpr, sy - 3 * dpr);
+  }
+
+  /* obszar pracy */
+  if (mapS.area) {
+    const [ax0, ay0, ax1, ay1] = mapS.area;
+    const [p1x, p1y] = m2s(ax1, ay1), [p2x, p2y] = m2s(ax0, ay0);
+    g.strokeStyle = col("--warn"); g.setLineDash([6 * dpr, 4 * dpr]); g.lineWidth = 1.5 * dpr;
+    g.strokeRect(p1x, p1y, p2x - p1x, p2y - p1y); g.setLineDash([]);
+  }
+
+  /* paliki */
+  for (const [id, t] of Object.entries(mapS.tags)) {
+    const [sx, sy] = m2s(t.x, t.y), r = 6 * dpr;
+    g.fillStyle = col("--text"); g.fillRect(sx - r, sy - r, 2 * r, 2 * r);
+    g.fillStyle = col("--bg"); g.fillRect(sx - r / 2, sy - r / 2, r, r);
+    g.fillStyle = col("--text"); g.fillText("tag " + id, sx + r + 3 * dpr, sy + 4 * dpr);
+  }
+
+  /* slady */
+  for (const vr of MAP_VARS) {
+    if (!vr.on) { continue; }
+    const tr = mapS.trail[vr.topic];
+    if (tr.length < 2) { continue; }
+    g.strokeStyle = vr.color; g.globalAlpha = 0.7; g.lineWidth = 1.5 * dpr;
+    g.beginPath();
+    tr.forEach((p, i) => { const [sx, sy] = m2s(p.x, p.y); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); });
+    g.stroke(); g.globalAlpha = 1;
+  }
+
+  /* cel pilota */
+  if (mapS.target) {
+    const [sx, sy] = m2s(mapS.target.x, mapS.target.y), r = 8 * dpr;
+    g.strokeStyle = col("--ok"); g.lineWidth = 2 * dpr;
+    g.beginPath(); g.moveTo(sx - r, sy); g.lineTo(sx + r, sy); g.moveTo(sx, sy - r); g.lineTo(sx, sy + r); g.stroke();
+    g.beginPath(); g.arc(sx, sy, r, 0, 2 * Math.PI); g.stroke();
+  }
+
+  /* roboty (warianty), glowny na wierzchu */
+  for (const vr of [...MAP_VARS].reverse()) {
+    if (!vr.on) { continue; }
+    const p = mapS.pose[vr.topic];
+    if (!p) { continue; }
+    const [sx, sy] = m2s(p.x_mm, p.y_mm);
+    const th = (p.th_deg || 0) * Math.PI / 180;
+    /* niepewnosc pozycji */
+    if (vr.topic === "tele/pose" && p.spos_mm) {
+      g.fillStyle = vr.color; g.globalAlpha = 0.12;
+      g.beginPath(); g.arc(sx, sy, Math.max(2 * dpr, p.spos_mm * v.ppm), 0, 2 * Math.PI); g.fill();
+      g.globalAlpha = 1;
+    }
+    /* trojkat: nos w kierunku th; ekran: dx = -sin, dy = -cos (x do gory, y w lewo) */
+    const L = Math.max(10 * dpr, 300 * v.ppm), W = L * 0.55;
+    const fx = -Math.sin(th), fy = -Math.cos(th), lx = -Math.cos(th), ly = Math.sin(th);
+    g.fillStyle = vr.color; g.strokeStyle = col("--bg"); g.lineWidth = 1 * dpr;
+    g.beginPath();
+    g.moveTo(sx + fx * L * 0.6, sy + fy * L * 0.6);
+    g.lineTo(sx - fx * L * 0.4 + lx * W / 2, sy - fy * L * 0.4 + ly * W / 2);
+    g.lineTo(sx - fx * L * 0.4 - lx * W / 2, sy - fy * L * 0.4 - ly * W / 2);
+    g.closePath(); g.fill(); g.stroke();
+  }
+
+  /* widziane teraz znaczniki: promien z kamery glownej pozy */
+  const p = mapS.pose["tele/pose"];
+  if (p && mapS.seen && Date.now() - mapS.seenAt < 3000) {
+    const th = (p.th_deg || 0) * Math.PI / 180;
+    const cx = p.x_mm + mapS.cam.x * Math.cos(th) - mapS.cam.y * Math.sin(th);
+    const cy = p.y_mm + mapS.cam.x * Math.sin(th) + mapS.cam.y * Math.cos(th);
+    for (const t of mapS.seen) {
+      /* jak w bryle (hub_nav.c): kat + cam_yaw_deg, odleglosc pozioma */
+      const a = th - ((t.brg_deg || 0) + (mapS.cam.yaw || 0)) * Math.PI / 180;   /* brg dodatni w prawo */
+      const dh = mapS.cam.dh || 0;
+      const d = t.mm > Math.abs(dh) ? Math.sqrt(t.mm * t.mm - dh * dh) : t.mm;
+      const ex = cx + d * Math.cos(a), ey = cy + d * Math.sin(a);
+      const [s1x, s1y] = m2s(cx, cy), [s2x, s2y] = m2s(ex, ey);
+      g.strokeStyle = col("--ok"); g.setLineDash([4 * dpr, 4 * dpr]); g.lineWidth = 1 * dpr;
+      g.beginPath(); g.moveTo(s1x, s1y); g.lineTo(s2x, s2y); g.stroke(); g.setLineDash([]);
+    }
+  }
+
+  const info = [];
+  if (p) {
+    info.push("pelny: (" + p.x_mm.toFixed(0) + ", " + p.y_mm.toFixed(0) + ") mm, kurs " +
+              (p.th_deg || 0).toFixed(1) + " st, +-" + (p.spos_mm || 0).toFixed(0) + " mm, znaczniki " +
+              (p.n_tag || 0) + " / odrzucone " + (p.n_rej || 0));
+  } else {
+    info.push("czekam na tele/pose");
+  }
+  if (mapS.gotoMode) { info.push("TRYB JAZDY: kliknij punkt na mapie (Esc albo przycisk konczy)"); }
+  $("mapinfo").textContent = info.join("  |  ");
+}
+
+(function mapInit() {
+  const c = $("map");
+  const bar = $("map-vars");
+  for (const vr of MAP_VARS) {
+    const l = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = vr.on;
+    cb.onchange = () => { vr.on = cb.checked; save("flora.map." + vr.topic, String(vr.on)); mapS.dirty = true; };
+    const sw = document.createElement("span");
+    sw.className = "sw"; sw.style.background = vr.color;
+    l.append(cb, sw, document.createTextNode(vr.name));
+    bar.append(l);
+  }
+  $("map-home").onclick = () => { mapS.follow = false; $("map-follow").classList.remove("on"); mapHome(); };
+  $("map-fit").onclick = () => { mapS.follow = false; $("map-follow").classList.remove("on"); mapFit(); };
+  $("map-follow").onclick = () => {
+    mapS.follow = !mapS.follow; $("map-follow").classList.toggle("on", mapS.follow); mapS.dirty = true;
+  };
+  $("map-clear").onclick = () => { for (const k in mapS.trail) { mapS.trail[k] = []; } mapS.dirty = true; };
+  const setGoto = (on) => {
+    mapS.gotoMode = on; $("map-goto").classList.toggle("on", on); c.classList.toggle("goto", on); mapS.dirty = true;
+  };
+  $("map-goto").onclick = () => setGoto(!mapS.gotoMode);
+  $("map-scan").onclick = () => send("scan", "1");
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mapS.gotoMode) { setGoto(false); } });
+
+  const pos = (e) => { const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+                       return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; };
+  c.addEventListener("pointerdown", (e) => {
+    const [px, py] = pos(e);
+    if (mapS.gotoMode) {
+      const [x, y] = s2m(px, py);
+      const xs = Math.round(x), ys = Math.round(y);
+      mapS.target = { x: xs, y: ys };
+      send("goto", xs + " " + ys);
+      setGoto(false);
+      return;
+    }
+    mapS.drag = { px, py, cx: mapS.view.cx, cy: mapS.view.cy };
+    c.setPointerCapture(e.pointerId);
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (!mapS.drag) { return; }
+    const [px, py] = pos(e), v = mapS.view;
+    v.cx = mapS.drag.cx + (py - mapS.drag.py) / v.ppm;
+    v.cy = mapS.drag.cy + (px - mapS.drag.px) / v.ppm;
+    mapS.follow = false; $("map-follow").classList.remove("on");
+    mapS.dirty = true;
+  });
+  c.addEventListener("pointerup", () => { mapS.drag = null; });
+  c.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const [px, py] = pos(e), [mx, my] = s2m(px, py), v = mapS.view;
+    v.ppm = Math.min(5, Math.max(0.01, v.ppm * Math.exp(-e.deltaY * 0.0015)));
+    const [nx, ny] = s2m(px, py);
+    v.cx += mx - nx; v.cy += my - ny;
+    mapS.dirty = true;
+  }, { passive: false });
+  new ResizeObserver(mapResize).observe(c);
+  mapResize();
+  setTimeout(mapHome, 50);
+  (function loop() { mapDraw(); requestAnimationFrame(loop); })();
+})();
 
 setInterval(() => { drawPlots(); updateAges(); }, 250);
 

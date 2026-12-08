@@ -1,5 +1,7 @@
 # Testy reczne i kalibracje na sprzecie
 
+Dokumentacja projektu: przeglad po angielsku w [`README.md`](README.md), architektura w [`docs/ARCHITEKTURA.md`](docs/ARCHITEKTURA.md).
+
 Lista rzeczy, ktorych nie da sie sprawdzic na komputerze. Kolejnosc ma
 znaczenie: kazdy krok zaklada, ze poprzednie przeszly. Tematy MQTT
 z prefiksem `flora/robot1/`.
