@@ -20,6 +20,7 @@
 #include "hub_pilot.h"
 #include "flora_motors.h"
 #include "flora_mqtt.h"
+#include "flora_scan.h"
 
 static const char *TAG = "pilot";
 
@@ -29,6 +30,17 @@ static const char *TAG = "pilot";
 static SemaphoreHandle_t s_lock;
 static flora_pilot_t     s_pilot;
 static bool              s_started;
+
+/* Skan palikow (pod s_lock). */
+#define SCAN_REARM_MM 1000.0f     /**< kolejny skan "z niepewnosci" po tej drodze */
+static flora_scan_t      s_scan;
+static bool              s_scanning;
+static bool              s_resume;      /**< po skanie wrocic do celu */
+static bool              s_goal_valid, s_goal_has_th;
+static float             s_goal_x, s_goal_y, s_goal_th;
+static float             s_since_scan_mm = SCAN_REARM_MM;
+static float             s_last_x, s_last_y;
+static bool              s_last_valid;
 
 static const char *state_name(flora_pilot_state_t s)
 {
@@ -102,6 +114,9 @@ esp_err_t hub_pilot_goto(float x_mm, float y_mm)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flora_pilot_set_cfg(&s_pilot, &cfg);
     flora_pilot_goto(&s_pilot, x_mm, y_mm);
+    s_scanning = s_resume = false;
+    s_goal_valid = true; s_goal_has_th = false;
+    s_goal_x = x_mm; s_goal_y = y_mm;
     xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "cel (%.0f, %.0f) mm, v %.0f mm/s", x_mm, y_mm, cfg.v_max);
     return ESP_OK;
@@ -118,6 +133,9 @@ esp_err_t hub_pilot_goto_pose(float x_mm, float y_mm, float th_deg)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flora_pilot_set_cfg(&s_pilot, &cfg);
     flora_pilot_goto_pose(&s_pilot, x_mm, y_mm, th_deg);
+    s_scanning = s_resume = false;
+    s_goal_valid = true; s_goal_has_th = true;
+    s_goal_x = x_mm; s_goal_y = y_mm; s_goal_th = th_deg;
     xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "cel (%.0f, %.0f) mm, kurs %.0f st", x_mm, y_mm, th_deg);
     return ESP_OK;
@@ -134,6 +152,8 @@ esp_err_t hub_pilot_turn(float th_deg)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flora_pilot_set_cfg(&s_pilot, &cfg);
     flora_pilot_turn(&s_pilot, th_deg);
+    s_scanning = s_resume = false;
+    s_goal_valid = false;
     xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "obrot do %.0f st", th_deg);
     return ESP_OK;
@@ -145,8 +165,10 @@ void hub_pilot_cancel(void)
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    const bool was_busy = flora_pilot_busy(&s_pilot);
+    const bool was_busy = flora_pilot_busy(&s_pilot) || s_scanning;
     flora_pilot_cancel(&s_pilot);
+    s_scanning = s_resume = false;
+    s_goal_valid = false;
     xSemaphoreGive(s_lock);
     if (was_busy) {
         /* Naped zatrzyma zadanie pilota w najblizszym takcie (widzi zmiane
@@ -163,12 +185,47 @@ flora_pilot_state_t hub_pilot_state(flora_pilot_fail_t *fail)
         return FLORA_PILOT_IDLE;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    const flora_pilot_state_t st = s_pilot.state;
+    /* W trakcie skanu zajety - misja nie moze wziac postoju za dojazd. */
+    const flora_pilot_state_t st = s_scanning ? FLORA_PILOT_TURN : s_pilot.state;
     if (fail) {
         *fail = s_pilot.fail;
     }
     xSemaphoreGive(s_lock);
     return st;
+}
+
+/** Start skanu. Zaklada trzymana blokade. */
+static void scan_begin_locked(float th_deg, bool resume)
+{
+    flora_scan_start(&s_scan, th_deg, hub_autocfg_get(HUB_AC_P_SCAN_STEP),
+                     hub_autocfg_get(HUB_AC_P_SCAN_DWELL));
+    s_scanning = true;
+    s_resume = resume;
+    s_since_scan_mm = 0.0f;
+    flora_pilot_cancel(&s_pilot);      /* obroty skanu zleca on sam */
+    s_pilot.state = FLORA_PILOT_IDLE;
+}
+
+esp_err_t hub_pilot_scan(void)
+{
+    esp_err_t err = precheck();
+    if (err != ESP_OK) {
+        return err;
+    }
+    hub_nav_pose_t pose;
+    if (!hub_nav_get(0, &pose)) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    flora_pilot_cfg_t cfg;
+    load_cfg(&cfg);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    flora_pilot_set_cfg(&s_pilot, &cfg);
+    s_goal_valid = false;
+    scan_begin_locked(pose.th_deg, false);
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "skan palikow: co %.0f st, postoj %.1f s", hub_autocfg_get(HUB_AC_P_SCAN_STEP),
+             hub_autocfg_get(HUB_AC_P_SCAN_DWELL));
+    return ESP_OK;
 }
 
 esp_err_t hub_pilot_cmd_goto(const char *arg)
@@ -237,7 +294,7 @@ static void pilot_task(void *arg)
         prev_us = now;
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
-        bool busy = flora_pilot_busy(&s_pilot);
+        bool busy = flora_pilot_busy(&s_pilot) || s_scanning;
         if (!busy && !was_busy) {
             xSemaphoreGive(s_lock);
             continue;
@@ -247,6 +304,8 @@ static void pilot_task(void *arg)
         flora_pilot_out_t o = s_pilot.last;
         o.state = s_pilot.state;
         o.fail = s_pilot.fail;
+        bool stop_motors = false;      /* postoj w skanie: kola stoja */
+        bool scan_done = false;
         if (busy) {
             /* Wylaczenie przelacznika, utyk, zmiana trybu albo OTA w trakcie
              * jazdy koncza zadanie - to nie sa stany do przeczekania. */
@@ -254,25 +313,89 @@ static void pilot_task(void *arg)
                 hub_drive_mode() != HUB_DRIVE_MODE_PID || hub_ota_in_progress() ||
                 !hub_nav_get(0, &pose)) {
                 flora_pilot_cancel(&s_pilot);
+                s_scanning = s_resume = false;
                 o.state = s_pilot.state;
                 o.fail = s_pilot.fail;
                 o.v_l = o.v_r = 0.0f;
             } else {
-                o = flora_pilot_update(&s_pilot, pose.x_mm, pose.y_mm, pose.th_deg, dt);
+                /* Droga od ostatniego skanu - zeby bez palikow nie skanowal w kolko. */
+                if (s_last_valid) {
+                    s_since_scan_mm += hypotf(pose.x_mm - s_last_x, pose.y_mm - s_last_y);
+                }
+                s_last_x = pose.x_mm; s_last_y = pose.y_mm; s_last_valid = true;
+
+                if (s_scanning) {
+                    const bool turning = flora_pilot_busy(&s_pilot);
+                    if (turning) {
+                        o = flora_pilot_update(&s_pilot, pose.x_mm, pose.y_mm, pose.th_deg, dt);
+                    }
+                    const flora_scan_out_t so = flora_scan_update(&s_scan, dt, !flora_pilot_busy(&s_pilot));
+                    if (so.turn) {
+                        flora_pilot_turn(&s_pilot, so.th_deg);
+                    }
+                    if (so.done) {
+                        s_scanning = false;
+                        scan_done = true;
+                        if (s_resume && s_goal_valid) {
+                            s_resume = false;
+                            if (s_goal_has_th) {
+                                flora_pilot_goto_pose(&s_pilot, s_goal_x, s_goal_y, s_goal_th);
+                            } else {
+                                flora_pilot_goto(&s_pilot, s_goal_x, s_goal_y);
+                            }
+                        } else {
+                            s_pilot.state = FLORA_PILOT_DONE;
+                            s_goal_valid = false;
+                        }
+                    }
+                    if (!flora_pilot_busy(&s_pilot)) {
+                        stop_motors = true;
+                        o.v_l = o.v_r = 0.0f;
+                    }
+                    o.state = s_scanning ? FLORA_PILOT_TURN : s_pilot.state;
+                } else {
+                    o = flora_pilot_update(&s_pilot, pose.x_mm, pose.y_mm, pose.th_deg, dt);
+                    const float sig = hub_autocfg_get(HUB_AC_P_SCAN_SIGMA);
+                    if (o.state == FLORA_PILOT_DONE && s_goal_valid &&
+                        hub_autocfg_on(HUB_AC_P_SCAN_STOP)) {
+                        /* Dojechal: najpierw rozejrzec sie za palikami. */
+                        scan_begin_locked(pose.th_deg, false);
+                        o.state = FLORA_PILOT_TURN;
+                        o.v_l = o.v_r = 0.0f;
+                        stop_motors = true;
+                        ESP_LOGI(TAG, "dojazd - skan palikow");
+                    } else if (flora_pilot_busy(&s_pilot) && sig > 0.0f && s_goal_valid &&
+                               pose.spos_mm > sig && s_since_scan_mm >= SCAN_REARM_MM) {
+                        scan_begin_locked(pose.th_deg, true);
+                        o.state = FLORA_PILOT_TURN;
+                        o.v_l = o.v_r = 0.0f;
+                        stop_motors = true;
+                        ESP_LOGW(TAG, "niepewnosc pozycji %.0f mm > %.0f - staje i skanuje",
+                                 pose.spos_mm, sig);
+                    }
+                }
             }
-            busy = flora_pilot_busy(&s_pilot);
+            busy = flora_pilot_busy(&s_pilot) || s_scanning;
         } else {
             hub_nav_get(0, &pose);
         }
         xSemaphoreGive(s_lock);
 
         if (busy) {
-            /* Odmowa straznika (NOT_ALLOWED) to nie blad pilota: probujemy
-             * dalej, a licznik braku postepu zakonczy zadanie, gdy przeszkoda
-             * nie zniknie. */
-            const esp_err_t err = hub_drive_set_speed_hold(o.v_l, o.v_r, HOLD_MS);
-            if (err != ESP_OK && err != ESP_ERR_NOT_ALLOWED) {
-                hub_pilot_cancel();
+            if (stop_motors) {
+                hub_drive_stop();
+            } else {
+                /* Odmowa straznika (NOT_ALLOWED) to nie blad pilota: probujemy
+                 * dalej, a licznik braku postepu zakonczy zadanie, gdy
+                 * przeszkoda nie zniknie. */
+                const esp_err_t err = hub_drive_set_speed_hold(o.v_l, o.v_r, HOLD_MS);
+                if (err != ESP_OK && err != ESP_ERR_NOT_ALLOWED) {
+                    hub_pilot_cancel();
+                }
+            }
+            if (scan_done) {
+                ESP_LOGI(TAG, "skan zakonczony, poza (%.0f, %.0f) %.0f st, +-%.0f mm",
+                         pose.x_mm, pose.y_mm, pose.th_deg, pose.spos_mm);
             }
             if (tick % (500 / PERIOD_MS) == 0) {
                 publish(&o, &pose);

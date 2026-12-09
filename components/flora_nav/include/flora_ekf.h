@@ -57,9 +57,16 @@ typedef struct {
     float gate_2d;    /**< prog chi^2 dla pomiaru 2D (9.21 = 99%) */
     /**
      * Wyjscie z blokady bramki kursu: po tylu odrzuceniach kursu Z RZEDU
-     * niepewnosc theta rosnie o kwadrat innowacji i pomiar jest przyjmowany.
-     * Poslizg kola to blad systematyczny - P theta rosnie wtedy wolniej niz
-     * prawdziwy blad i bez tego kompas bylby odrzucany na zawsze. 0 = wylaczone.
+     * pomiar jest przyjmowany po powiekszeniu niepewnosci o kwadrat innowacji.
+     * KTOREJ niepewnosci - rozstrzyga zyroskop (22.11.2026):
+     *  - zyroskop dziala (flora_ekf_observe_gyro w ostatnich ~2 s): obrot
+     *    robota jest potwierdzony przez kola i zyro, wiec uparcie inny kurs
+     *    bezwzgledny znaczy, ze przesunelo sie ODNIESIENIE (magnetometr
+     *    przestawil kurs glowicy, zaklocenie) - rosnie niepewnosc b, theta
+     *    i pozycja zostaja. Kierunek bezwzgledny nie nadpisuje wzglednego.
+     *  - bez zyroskopu: jak dawniej rosnie theta - kola mogly sie slizgac
+     *    i nic innego tego nie zobaczy.
+     * 0 = wylaczone.
      */
     uint16_t heading_recover_n;
     /**
@@ -91,6 +98,8 @@ typedef struct {
     uint32_t n_tag;       /**< przyjete pomiary znacznikow */
     uint32_t n_rejected;  /**< odrzucone przez bramke */
     uint32_t n_recovered; /**< wyjscia z blokady kursu (heading_recover_n) */
+    uint32_t n_recovered_b; /**< z tego przez przesuniecie b (zyroskop dzialal) */
+    uint16_t gyro_ticks;  /**< ile krokow predykcji temu byl zyroskop; 0 = brak */
     uint16_t heading_reject_run;  /**< odrzucenia kursu z rzedu */
 
     /* niezgodnosc kola vs zyroskop od ostatniego przyjetego kursu */
@@ -125,6 +134,22 @@ void flora_ekf_set_pose(flora_ekf_t *ekf, float x_mm, float y_mm, float th_rad,
  * @param dt_s        czas kroku - tylko do bladzenia b
  */
 void flora_ekf_predict_odom(flora_ekf_t *ekf, float ds_l, float ds_r, float dt_s);
+
+/**
+ * Krok predykcji: DROGA z kol, OBROT z zyroskopu (22.11.2026).
+ *
+ * Lekki poslizg kola (trawa, skret) psuje przede wszystkim kat liczony
+ * z roznicy drog kol, a blad kata rosnie z kazdym metrem w bok. Zyroskop
+ * nie ma poslizgu - mierzy prawdziwy obrot robota. Droga srodka (srednia
+ * obu kol) jest na poslizg duzo mniej wrazliwa. Slaboscia zyroskopu jest
+ * dryf; ten idzie w var_dth.
+ *
+ * @param dth_gyro_rad  obrot w tym kroku, CCW dodatni (MINUS przyrost
+ *                      kursu kompasowego z glowicy)
+ * @param var_dth       wariancja obrotu [rad^2] (szum + dryf + blad skali)
+ */
+void flora_ekf_predict_odom_gyro(flora_ekf_t *ekf, float ds_l, float ds_r,
+                                 float dth_gyro_rad, float var_dth, float dt_s);
 
 /**
  * Krok predykcji BEZ odometrii - do porownania wariantow w terenie.

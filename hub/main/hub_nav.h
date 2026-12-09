@@ -58,6 +58,7 @@
 #define HUB_NAV_SRC_HEAD  (1u << 1)
 #define HUB_NAV_SRC_SUN   (1u << 2)
 #define HUB_NAV_SRC_TAGS  (1u << 3)
+#define HUB_NAV_SRC_GYRO  (1u << 4)
 
 typedef struct {
     const char *name;
@@ -82,7 +83,7 @@ typedef struct {
     bool     gyro_ok;      /**< swieze rate_z z glowicy w ostatnim takcie */
     /** Wygladzona roznica obrotu z kol i z zyroskopu [st/s]. Trwale != 0
      *  w skrecie = poslizg; na prostej = rozne promienie kol albo zle
-     *  FLORA_TRACK_MM. Baza dla straznika "zyro vs odometria" z TODO.md. */
+     *  FLORA_TRACK_MM. Baza dla straznika "zyro vs odometria" z docs/TODO.md. */
     float    gyro_vs_odo_dps;
 } hub_nav_status_t;
 

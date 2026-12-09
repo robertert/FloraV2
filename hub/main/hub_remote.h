@@ -18,6 +18,7 @@
  *                    w trybie pid procent pid_vmax
  *   cmd/pid_step     "<mm_s> <ms>", skok predkosci do strojenia (tylko tryb pid)
  *   cmd/goto         "<x_mm> <y_mm> [th_deg]" | "stop", jazda do punktu, hub_pilot.h
+ *   cmd/scan         dowolny, skan palikow w miejscu (hub_pilot.h)
  *   cmd/turn         "<th_deg>", obrot w miejscu do kursu, hub_pilot.h
  *   cmd/area         "xmin ymin xmax ymax" | "-", obszar roboczy misji, hub_mission.h
  *   cmd/mission      seek | reset | stop, hub_mission.h

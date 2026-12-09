@@ -6,7 +6,7 @@
  * WYLACZONA DOMYSLNIE (mission_en = 0).
  *
  * Zanim wlaczysz:
- *   1. naped w trybie pid, nastrojony (TESTY_RECZNE.md),
+ *   1. naped w trybie pid, nastrojony (docs/TESTY_RECZNE.md),
  *   2. pilot_en 1 i sprawdzone cmd/goto,
  *   3. guard_en 1 (bez straznika misja jezdzi na slepo),
  *   4. obszar roboczy: cmd/area "xmin ymin xmax ymax" w mm, w ukladzie

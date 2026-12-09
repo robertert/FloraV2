@@ -1,0 +1,10 @@
+time,source,boot,lvl,msg,t_ms,tag
+2026-11-22T18:01:06.058+00:00,tele,False,W,reset bus failed: no devices found,91782,1-wire.device
+2026-11-22T18:01:06.058+00:00,tele,False,E,"flora_temp_init(100): brak DS18B20 na GPIO41 (znaleziono 0 innych urzadzen) - sprawdz rezystor 4,7k do 3,3V, zasilanie i przewod danych",91782,flora_temp
+2026-11-22T18:01:11.763+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,97849,flora_link
+2026-11-22T18:01:28.810+00:00,tele,False,W,tryb napedu: pid,114542,petla
+2026-11-22T18:01:43.309+00:00,tele,False,W,tryb napedu: pwm,129052,petla
+2026-11-22T18:04:09.541+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,275549,flora_link
+2026-11-22T18:06:15.391+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,401549,flora_link
+2026-11-22T18:06:48.984+00:00,head,False,W,[dol] przepelnienie bufora odbiorczego,435049,flora_link
+2026-11-22T18:07:39.561+00:00,tele,False,W,tryb napedu: pid,485452,petla

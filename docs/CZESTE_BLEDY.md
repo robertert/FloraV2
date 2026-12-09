@@ -1,5 +1,7 @@
 # Czeste bledy i jak je rozpoznac
 
+Dokumentacja projektu: przeglad po angielsku w [`README.md`](../README.md), architektura w [`ARCHITEKTURA.md`](ARCHITEKTURA.md).
+
 Zebrane przy uruchamianiu glowicy (listopad 2026). Najpierw objaw z logu,
 potem co to znaczy i co sprawdzic.
 
@@ -32,7 +34,7 @@ Pomaga tylko PELNE odciecie zasilania. Uwaga: obie plytki sa na wspolnej
 szynie 5V, wiec USB w tagcamie zasila tez glowice - przepinanie kabla
 miedzy plytkami NIE robi resetu zasilania.
 
-Poprawka docelowa: RST muxa na wolny GPIO (patrz TODO.md).
+Poprawka docelowa: RST muxa na wolny GPIO (patrz [`TODO.md`](TODO.md)).
 
 ### Piny SCL obok GND - tam szukac zwarc
 | Miejsce | SCL | sasiad |

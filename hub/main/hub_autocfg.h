@@ -32,6 +32,11 @@
  *   p_vmax       predkosc jazdy [mm/s] (nie wiecej niz pid_vmax)
  *   p_wmax       predkosc obrotu [st/s]
  *   p_tol_mm     tolerancja dojazdu
+ *   p_scan_stop  1 = po kazdym dojezdzie skan palikow (obrot krokami, hub_pilot.h)
+ *   p_scan_sigma niepewnosc pozycji [mm], powyzej ktorej pilot w trakcie jazdy
+ *                staje i skanuje; 0 = wylaczone
+ *   p_scan_step  krok skanu [st] (kamera ok. 57 st)
+ *   p_scan_dwell postoj w kazdym kierunku [s]
  *
  * PODLEWANIE, config_water:
  *   w_dry        ponizej tej wilgotnosci [%] podlewa
@@ -75,6 +80,10 @@ typedef enum {
     HUB_AC_P_VMAX,
     HUB_AC_P_WMAX,
     HUB_AC_P_TOL_MM,
+    HUB_AC_P_SCAN_STOP,
+    HUB_AC_P_SCAN_SIGMA,
+    HUB_AC_P_SCAN_STEP,
+    HUB_AC_P_SCAN_DWELL,
 
     HUB_AC_W_DRY,
     HUB_AC_W_WET,
