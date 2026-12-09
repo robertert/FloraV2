@@ -50,8 +50,10 @@ run heading "$OUT/heading"
 # Funkcje autonomiczne (domyslnie wylaczone na robocie, hub_autocfg.h):
 # straznik, jazda do punktu, podlewanie, energia, szukanie slonca, misja.
 for c in guard pilot water energy seek; do
+    extra=""
+    [ "$c" = pilot ] && extra="flora_pilot/flora_area.c"
     # shellcheck disable=SC2086
-    $CC $CFLAGS -Iflora_$c/include -o "$OUT/$c" flora_$c/host/test.c flora_$c/flora_$c.c -lm
+    $CC $CFLAGS -Iflora_$c/include -o "$OUT/$c" flora_$c/host/test.c flora_$c/flora_$c.c $extra -lm
     run $c "$OUT/$c"
 done
 # shellcheck disable=SC2086
@@ -66,6 +68,11 @@ run scan "$OUT/scan"
 # shellcheck disable=SC2086
 $CC $CFLAGS -Iflora_pilot/include -o "$OUT/area" flora_pilot/host/test_area.c flora_pilot/flora_area.c -lm
 run area "$OUT/area"
+
+# Wymijanie przeszkod w pilocie: symulacja z przeszkodami i straznikiem.
+# shellcheck disable=SC2086
+$CC $CFLAGS -Iflora_pilot/include -o "$OUT/avoid" flora_pilot/host/test_avoid.c flora_pilot/flora_pilot.c flora_pilot/flora_area.c -lm
+run avoid "$OUT/avoid"
 
 # Bufor telemetrii na czas braku polaczenia, na flashu symulowanym w RAM.
 # shellcheck disable=SC2086

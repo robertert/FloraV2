@@ -1161,16 +1161,32 @@ wrócić.
 ```
 IDLE -> TURN <-> DRIVE -> FINAL -> DONE
                    |
-                   +--> FAILED (no_progress / timeout / cancelled)
+                   +--> FAILED (no_progress / timeout / cancelled / blocked)
 ```
 
 - **TURN:** błąd kursu > 25 st - stoi i obraca się, aż spadnie poniżej 6 st (histereza),
 - **DRIVE:** jazda z prędkością malejącą w promieniu 300 mm od celu
   (`v_max` 120, `v_min` 40 mm/s), poprawka kursu proporcjonalna (`k_heading` 1,5),
 - **FINAL:** opcjonalny obrót do zadanego kursu końcowego,
-- **koniec bez celu:** brak postępu 30 mm przez 8 s (strażnik trzyma napęd,
-  poślizg, pod górkę) albo przekroczone 180 s. Pilot nie wie, dlaczego stoi,
-  decyzja należy do warstwy wyżej.
+- **koniec bez celu:** brak postępu 30 mm przez 8 s (poślizg, pod górkę,
+  strażnik przy wyłączonym wymijaniu), przekroczone 180 s albo wyczerpane
+  objazdy (`blocked`). Decyzja, co dalej, należy do warstwy wyżej.
+
+**Wymijanie przeszkód** (`flora_pilot_sense`, `p_avoid_n`, `p_avoid_mm`):
+gdy strażnik trzyma jazdę w przód dłużej niż 1,5 s, pilot robi objazd przez
+punkt pośredni: obrót o 45 st od bieżącego kursu, odcinek 700 mm, potem znowu
+obrót i jazda na cel. Stronę wybiera z sektorów kamery przeszkód (więcej
+wolnego miejsca w połówce wachlarza, sektor „nie wiem” liczy się jak zajęty;
+przy remisie strona bliżej celu). Bez świeżej ramki kamery najpierw dwie próby
+po stronie celu, potem druga strona. Każda kolejna próba po tej samej stronie
+skręca o 25 st mocniej (do 90). Punkt pośredni musi leżeć w obszarze roboczym,
+inaczej druga strona; gdy żadna nie pasuje albo po `p_avoid_n` objazdach
+(domyślnie 4) koniec `failed / blocked`. Objazd nie omija strażnika: każdy
+odcinek jedzie tylko za jego zgodą, obrót w miejscu strażnik puszcza zawsze.
+Pilot nie pamięta przeszkód, każda próba patrzy na to, co widać teraz.
+Wymaga `guard_en 1`, bo to strażnik mówi, że coś stoi. `tele/pilot` ma pola
+`detour` (1 = jedzie objazdem) i `avoids`. Test hostowy `avoid` to symulacja
+z donicami, płotem i obszarem roboczym.
 
 Obrót w miejscu zamiast łuku: droższy na trawie, ale daje przewidywalny tor
 (ważne przy przeszkodach i granicy obszaru) i prostą diagnostykę.
@@ -1512,7 +1528,7 @@ kontrola luk w numeracji), `plot.py` (trajektorie wariantów + znaczniki).
 ### 14.2 Testy hostowe
 
 `sh tools/host_tests.sh` (lokalnie i w CI): `pid`, `nav`, `heading`,
-`guard`, `pilot`, `scan`, `area`, `water`, `energy`, `seek`, `mission`, `spool`,
+`guard`, `pilot`, `scan`, `area`, `avoid`, `water`, `energy`, `seek`, `mission`, `spool`,
 `replay` (syntetyczne nagranie z `simlog.c` odtwarzane `replay.c`)
 i kompilacja runnera `flora_ground`. Przykłady scenariuszy:
 
@@ -1755,7 +1771,7 @@ Moc WiFi w `hub/sdkconfig`,
 | czujniki | `soil_dry`, `soil_wet`, `pump_ml_s`, `ina_shunt` |
 | przełączniki | `guard_en`, `pilot_en`, `water_en`, `mission_en`, `sleep_en`, `mdd_key_en` |
 | strażnik | `guard_mask`, `g_front_mm`, `g_rear_mm`, `g_tilt_deg`, `g_v_stop` |
-| pilot | `p_vmax`, `p_wmax`, `p_tol_mm`, `p_scan_stop`, `p_scan_sigma`, `p_scan_step`, `p_scan_dwell` |
+| pilot | `p_vmax`, `p_wmax`, `p_tol_mm`, `p_scan_stop`, `p_scan_sigma`, `p_scan_step`, `p_scan_dwell`, `p_avoid_n`, `p_avoid_mm` |
 | podlewanie | `w_dry`, `w_wet`, `w_dose_ml`, `w_soak_s`, `w_day_ml` |
 | szukanie słońca | `s_len_mm`, `s_ratio`, `s_hold_s`, `s_dwell_s` |
 | energia | `e_v_save`, `e_v_surv`, `e_night_s`, `e_day_s` |

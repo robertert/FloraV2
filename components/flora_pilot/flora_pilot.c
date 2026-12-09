@@ -10,6 +10,10 @@
 #define DEG2RAD 0.017453292f
 #define RAD2DEG 57.29578f
 
+#define DETOUR_TOL_MM   100.0f   /**< punkt posredni nie musi byc trafiony co do cm */
+#define VIEW_RANGE_MM  4000.0f   /**< "wolne do konca zasiegu" liczone jako tyle */
+#define VIEW_TIE         0.2f    /**< strony rozne mniej niz o tyle = remis */
+
 /** Najkrotsza roznica katow a - b, -180..180. */
 static float diff180(float a, float b)
 {
@@ -42,6 +46,105 @@ static void begin(flora_pilot_t *p, flora_pilot_state_t st)
     p->t = 0.0f;
     p->t_progress = 0.0f;
     p->best = -1.0f;      /* pierwsza miara ustawi */
+    p->t_blocked = 0.0f;
+    p->detour = false;
+    p->avoids = 0;
+    p->side = 0;
+    p->side_tries[0] = p->side_tries[1] = 0;
+}
+
+void flora_pilot_sense(flora_pilot_t *p, bool fwd_blocked, const uint8_t *sectors,
+                       float fov_deg)
+{
+    p->blocked = fwd_blocked;
+    p->view_ok = sectors != NULL && fov_deg > 0.0f;
+    if (p->view_ok) {
+        memcpy(p->view, sectors, sizeof p->view);
+        p->view_fov_deg = fov_deg;
+    }
+}
+
+void flora_pilot_set_area(flora_pilot_t *p, const flora_area_t *a, float margin_mm)
+{
+    p->area_ok = a != NULL;
+    if (a) {
+        p->area = *a;
+        p->area_margin_mm = margin_mm;
+    }
+}
+
+/** Wolne miejsce w sektorze [mm]; "nie wiem" liczy sie jak zajete. */
+static float clearance(uint8_t v)
+{
+    if (v == 0 || v == 255) return 0.0f;
+    if (v == 254) return VIEW_RANGE_MM;
+    return v * 10.0f;
+}
+
+/** Srednie wolne miejsce w lewej (side +1) albo prawej polowie wachlarza. */
+static float side_score(const flora_pilot_t *p, int side)
+{
+    const int half = FLORA_PILOT_VIEW_SECTORS / 2;
+    const int from = side > 0 ? 0 : half;   /* sektory od lewej */
+    float sum = 0.0f;
+    for (int i = from; i < from + half; i++) {
+        sum += clearance(p->view[i]);
+    }
+    return sum / half;
+}
+
+static int side_idx(int side)
+{
+    return side > 0 ? 1 : 0;
+}
+
+/** Punkt posredni po stronie `side`; false gdy wypada poza obszarem. */
+static bool detour_point(flora_pilot_t *p, int side, float x, float y, float th,
+                         float *wx, float *wy)
+{
+    float a = p->cfg.avoid_deg + p->cfg.avoid_step_deg * p->side_tries[side_idx(side)];
+    if (a > 90.0f) a = 90.0f;
+    const float h = (th + side * a) * DEG2RAD;
+    *wx = x + p->cfg.avoid_len_mm * cosf(h);
+    *wy = y + p->cfg.avoid_len_mm * sinf(h);
+    return !p->area_ok ||
+           flora_area_allows(&p->area, p->area_margin_mm, *wx, *wy);
+}
+
+/** Wybiera strone i punkt objazdu. false = nie ma gdzie (poza obszarem). */
+static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
+{
+    const float rel = diff180(atan2f(p->gy - y, p->gx - x) * RAD2DEG, th);
+    const int goal_side = rel >= 0.0f ? 1 : -1;
+    int side;
+    if (p->view_ok) {
+        const float l = side_score(p, 1), r = side_score(p, -1);
+        const float m = fmaxf(l, r);
+        if (fabsf(l - r) <= VIEW_TIE * m) {
+            side = goal_side;
+        } else {
+            side = l > r ? 1 : -1;
+        }
+    } else if (p->side == 0) {
+        side = goal_side;
+    } else {
+        /* Bez kamery: dwie proby po jednej stronie, potem druga. */
+        side = p->side_tries[side_idx(p->side)] >= 2 ? -p->side : p->side;
+    }
+    float wx, wy;
+    if (!detour_point(p, side, x, y, th, &wx, &wy)) {
+        side = -side;
+        if (!detour_point(p, side, x, y, th, &wx, &wy)) {
+            return false;
+        }
+    }
+    p->side = side;
+    p->side_tries[side_idx(side)]++;
+    p->wx = wx;
+    p->wy = wy;
+    p->detour = true;
+    p->avoids++;
+    return true;
 }
 
 void flora_pilot_goto(flora_pilot_t *p, float x_mm, float y_mm)
@@ -127,12 +230,48 @@ flora_pilot_out_t flora_pilot_update(flora_pilot_t *p, float x_mm, float y_mm,
     }
 
     float v = 0.0f, w_dps = 0.0f;
-    const float dx = p->gx - x_mm, dy = p->gy - y_mm;
-    const float dist = p->has_point ? sqrtf(dx * dx + dy * dy) : 0.0f;
+    float dx = p->gx - x_mm, dy = p->gy - y_mm;
+    float dist = p->has_point ? sqrtf(dx * dx + dy * dy) : 0.0f;
+
+    /* Objazd: jedzie do punktu posredniego, po nim znowu na cel. */
+    if (p->detour) {
+        const float ex = p->wx - x_mm, ey = p->wy - y_mm;
+        const float de = sqrtf(ex * ex + ey * ey);
+        if (de <= fmaxf(c->pos_tol_mm, DETOUR_TOL_MM)) {
+            p->detour = false;
+            next_stage(p, FLORA_PILOT_TURN);
+        } else if (dist > c->pos_tol_mm) {
+            dx = ex; dy = ey; dist = de;
+        }
+    }
+
+    /* Przeszkoda: straznik trzyma jazde w przod. Liczy sie tylko w DRIVE -
+     * obrot w miejscu straznik puszcza. */
+    if (p->state == FLORA_PILOT_DRIVE && p->blocked && dt_s > 0.0f) {
+        p->t_blocked += dt_s;
+    } else if (!p->blocked) {
+        p->t_blocked = 0.0f;
+    }
+    if (c->avoid_n > 0 && p->has_point && p->t_blocked >= c->avoid_wait_s) {
+        p->t_blocked = 0.0f;
+        if (p->avoids >= c->avoid_n || !plan_detour(p, x_mm, y_mm, th_deg)) {
+            p->state = FLORA_PILOT_FAILED;
+            p->fail = FLORA_PILOT_FAIL_BLOCKED;
+            o.state = p->state;
+            o.fail = p->fail;
+            o.avoids = p->avoids;
+            p->last = o;
+            return o;
+        }
+        next_stage(p, FLORA_PILOT_TURN);
+        dx = p->wx - x_mm; dy = p->wy - y_mm;
+        dist = sqrtf(dx * dx + dy * dy);
+    }
 
     if (p->state == FLORA_PILOT_TURN || p->state == FLORA_PILOT_DRIVE) {
         o.dist_mm = dist;
         if (dist <= c->pos_tol_mm) {
+            p->detour = false;
             if (p->has_final) {
                 next_stage(p, FLORA_PILOT_FINAL);
             } else {
@@ -196,6 +335,8 @@ flora_pilot_out_t flora_pilot_update(flora_pilot_t *p, float x_mm, float y_mm,
     }
     o.state = p->state;
     o.fail = p->fail;
+    o.detour = p->detour;
+    o.avoids = p->avoids;
     p->last = o;
     return o;
 }

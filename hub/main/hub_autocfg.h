@@ -37,6 +37,10 @@
  *                staje i skanuje; 0 = wylaczone
  *   p_scan_step  krok skanu [st] (kamera ok. 57 st)
  *   p_scan_dwell postoj w kazdym kierunku [s]
+ *   p_avoid_n    najwiecej objazdow przeszkody na jedna jazde; 0 = bez
+ *                wymijania (stoi przed przeszkoda, po 8 s no_progress).
+ *                Dziala tylko z guard_en: to straznik mowi, ze cos stoi.
+ *   p_avoid_mm   dlugosc odcinka objazdu [mm]
  *
  * PODLEWANIE, config_water:
  *   w_dry        ponizej tej wilgotnosci [%] podlewa
@@ -98,6 +102,8 @@ typedef enum {
     HUB_AC_P_SCAN_SIGMA,
     HUB_AC_P_SCAN_STEP,
     HUB_AC_P_SCAN_DWELL,
+    HUB_AC_P_AVOID_N,
+    HUB_AC_P_AVOID_MM,
 
     HUB_AC_W_DRY,
     HUB_AC_W_WET,

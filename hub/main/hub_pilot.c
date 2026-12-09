@@ -18,6 +18,7 @@
 #include "hub_ota.h"
 #include "hub_params.h"
 #include "hub_pilot.h"
+#include "hub_safety.h"
 #include "flora_motors.h"
 #include "flora_area.h"
 #include "flora_mqtt.h"
@@ -61,6 +62,7 @@ static const char *fail_name(flora_pilot_fail_t f)
     case FLORA_PILOT_FAIL_NO_PROGRESS: return "no_progress";
     case FLORA_PILOT_FAIL_TIMEOUT:     return "timeout";
     case FLORA_PILOT_FAIL_CANCELLED:   return "cancelled";
+    case FLORA_PILOT_FAIL_BLOCKED:     return "blocked";
     default:                           return "none";
     }
 }
@@ -73,6 +75,8 @@ static void load_cfg(flora_pilot_cfg_t *c)
     c->track_mm   = p.track_mm;
     c->w_max_dps  = hub_autocfg_get(HUB_AC_P_WMAX);
     c->pos_tol_mm = hub_autocfg_get(HUB_AC_P_TOL_MM);
+    c->avoid_n    = (int)hub_autocfg_get(HUB_AC_P_AVOID_N);
+    c->avoid_len_mm = hub_autocfg_get(HUB_AC_P_AVOID_MM);
     if (c->w_min_dps > c->w_max_dps) {
         c->w_min_dps = c->w_max_dps;
     }
@@ -128,6 +132,27 @@ static esp_err_t area_check(float x_mm, float y_mm)
     return ESP_OK;
 }
 
+/** Punkty objazdu tez musza lezec w obszarze roboczym. */
+static void set_area_locked(void)
+{
+    hub_area_t a;
+    if (hub_autocfg_area_eff(&a) != HUB_AREA_NONE) {
+        const flora_area_t fa = { a.xmin, a.ymin, a.xmax, a.ymax };
+        flora_pilot_set_area(&s_pilot, &fa, HUB_AREA_MARGIN_MM);
+    } else {
+        flora_pilot_set_area(&s_pilot, NULL, 0.0f);
+    }
+}
+
+/** Straznik i kamera przeszkod dla wymijania. */
+static void sense_locked(void)
+{
+    uint8_t sec[FLORA_GUARD_SECTORS];
+    float fov = 0.0f;
+    const bool view = hub_safety_view(sec, &fov);
+    flora_pilot_sense(&s_pilot, hub_safety_fwd_blocked(), view ? sec : NULL, fov);
+}
+
 esp_err_t hub_pilot_goto(float x_mm, float y_mm)
 {
     esp_err_t err = precheck();
@@ -141,6 +166,7 @@ esp_err_t hub_pilot_goto(float x_mm, float y_mm)
     load_cfg(&cfg);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flora_pilot_set_cfg(&s_pilot, &cfg);
+    set_area_locked();
     flora_pilot_goto(&s_pilot, x_mm, y_mm);
     s_scanning = s_resume = false;
     s_goal_valid = true; s_goal_has_th = false;
@@ -163,6 +189,7 @@ esp_err_t hub_pilot_goto_pose(float x_mm, float y_mm, float th_deg)
     load_cfg(&cfg);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flora_pilot_set_cfg(&s_pilot, &cfg);
+    set_area_locked();
     flora_pilot_goto_pose(&s_pilot, x_mm, y_mm, th_deg);
     s_scanning = s_resume = false;
     s_goal_valid = true; s_goal_has_th = true;
@@ -309,9 +336,9 @@ static void publish(const flora_pilot_out_t *o, const hub_nav_pose_t *pose)
     flora_mqtt_publish_fmt("tele/pilot", 0, false,
                            "{\"state\":\"%s\",\"fail\":\"%s\",\"dist_mm\":%.0f,\"err_deg\":%.1f,"
                            "\"v_l\":%.0f,\"v_r\":%.0f,\"x_mm\":%.0f,\"y_mm\":%.0f,\"th_deg\":%.1f,"
-                           "\"area_src\":\"%s\"}",
+                           "\"area_src\":\"%s\",\"detour\":%d,\"avoids\":%d}",
                            state_name(o->state), fail_name(o->fail), o->dist_mm, o->err_deg,
-                           o->v_l, o->v_r, pose->x_mm, pose->y_mm, pose->th_deg, area_src);
+                           o->v_l, o->v_r, pose->x_mm, pose->y_mm, pose->th_deg, area_src, o->detour ? 1 : 0, o->avoids);
 }
 
 static void pilot_task(void *arg)
@@ -388,7 +415,13 @@ static void pilot_task(void *arg)
                     }
                     o.state = s_scanning ? FLORA_PILOT_TURN : s_pilot.state;
                 } else {
+                    sense_locked();
+                    const int avoids = s_pilot.avoids;
                     o = flora_pilot_update(&s_pilot, pose.x_mm, pose.y_mm, pose.th_deg, dt);
+                    if (o.avoids != avoids && o.detour) {
+                        ESP_LOGW(TAG, "przeszkoda - objazd %d/%d przez (%.0f, %.0f)",
+                                 o.avoids, s_pilot.cfg.avoid_n, s_pilot.wx, s_pilot.wy);
+                    }
                     const float sig = hub_autocfg_get(HUB_AC_P_SCAN_SIGMA);
                     if (o.state == FLORA_PILOT_DONE && s_goal_valid &&
                         hub_autocfg_on(HUB_AC_P_SCAN_STOP)) {
@@ -419,9 +452,9 @@ static void pilot_task(void *arg)
             if (stop_motors) {
                 hub_drive_stop();
             } else {
-                /* Odmowa straznika (NOT_ALLOWED) to nie blad pilota: probujemy
-                 * dalej, a licznik braku postepu zakonczy zadanie, gdy
-                 * przeszkoda nie zniknie. */
+                /* Odmowa straznika (NOT_ALLOWED) to nie blad pilota: stoi,
+                 * a po avoid_wait_s pilot sam robi objazd (albo konczy
+                 * no_progress, gdy wymijanie wylaczone). */
                 const esp_err_t err = hub_drive_set_speed_hold(o.v_l, o.v_r, HOLD_MS);
                 if (err != ESP_OK && err != ESP_ERR_NOT_ALLOWED) {
                     hub_pilot_cancel();

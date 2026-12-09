@@ -2,7 +2,7 @@
  * Sprawdzenie flora_pilot na komputerze, na idealnym robocie rozniczkowym
  * (kola jada dokladnie z zadana predkoscia, bez poslizgu).
  *
- *   cc -O2 -Wall -I../include -o test test.c ../flora_pilot.c -lm
+ *   cc -O2 -Wall -I../include -o test test.c ../flora_pilot.c ../flora_area.c -lm
  *   ./test            # kod wyjscia 0 = OK
  *   ./test --csv      # tor t,x,y,th do wykresu (pierwszy przejazd)
  */

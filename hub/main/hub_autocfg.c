@@ -57,6 +57,8 @@ static const struct {
     [HUB_AC_P_SCAN_SIGMA] = { "p_scan_sigma", G_PILOT, 0, 0, 2000, true },
     [HUB_AC_P_SCAN_STEP]  = { "p_scan_step",  G_PILOT, 50, 20, 180, true },
     [HUB_AC_P_SCAN_DWELL] = { "p_scan_dwell", G_PILOT, 3, 1, 20, false },
+    [HUB_AC_P_AVOID_N]    = { "p_avoid_n",    G_PILOT, 4, 0, 10, true },
+    [HUB_AC_P_AVOID_MM]   = { "p_avoid_mm",   G_PILOT, 700, 300, 2000, false },
 
     [HUB_AC_W_DRY]      = { "w_dry",      G_WATER, 35, 5, 90, false },
     [HUB_AC_W_WET]      = { "w_wet",      G_WATER, 55, 10, 95, false },

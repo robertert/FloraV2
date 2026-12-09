@@ -31,6 +31,10 @@ _Static_assert(FLORA_GUARD_SECTOR_CLEAR == FLORA_OBSTACLE_CLEAR, "kod 'czysto'")
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static flora_guard_out_t s_out;       /**< pod s_mux */
 static int64_t           s_out_us;    /**< pod s_mux */
+static uint8_t           s_view[FLORA_GUARD_SECTORS];   /**< ostatnia wazna ramka, pod s_mux */
+static float             s_view_fov;  /**< pod s_mux */
+static int64_t           s_view_us;   /**< pod s_mux; 0 = jeszcze nie bylo */
+#define VIEW_MAX_US      1000000      /**< starsza ramka przeszkod do wymijania sie nie nadaje */
 static volatile bool     s_running;
 
 bool hub_safety_enabled(void)
@@ -83,6 +87,34 @@ void hub_safety_get(flora_guard_out_t *out)
     portENTER_CRITICAL(&s_mux);
     *out = s_out;
     portEXIT_CRITICAL(&s_mux);
+}
+
+bool hub_safety_fwd_blocked(void)
+{
+    if (!hub_autocfg_on(HUB_AC_GUARD_EN)) {
+        return false;
+    }
+    if (!s_running) {
+        return true;
+    }
+    bool fwd;
+    int64_t t;
+    portENTER_CRITICAL(&s_mux);
+    fwd = s_out.allow_fwd;
+    t = s_out_us;
+    portEXIT_CRITICAL(&s_mux);
+    return !fwd || esp_timer_get_time() - t > VERDICT_MAX_US;
+}
+
+bool hub_safety_view(uint8_t sectors[FLORA_GUARD_SECTORS], float *fov_deg)
+{
+    int64_t t;
+    portENTER_CRITICAL(&s_mux);
+    t = s_view_us;
+    memcpy(sectors, s_view, sizeof s_view);
+    *fov_deg = s_view_fov;
+    portEXIT_CRITICAL(&s_mux);
+    return t != 0 && esp_timer_get_time() - t <= VIEW_MAX_US;
 }
 
 static void load_cfg(flora_guard_cfg_t *c)
@@ -190,6 +222,11 @@ static void safety_task(void *arg)
         portENTER_CRITICAL(&s_mux);
         s_out = o;
         s_out_us = now;
+        if (in.obs_valid) {
+            memcpy(s_view, obs.sectors, sizeof s_view);
+            s_view_fov = obs.fov_cdeg ? obs.fov_cdeg / 100.0f : cfg.fov_deg;
+            s_view_us = obs_us;
+        }
         portEXIT_CRITICAL(&s_mux);
 
         if (!was_enabled) {

@@ -18,14 +18,30 @@
  *          poprawka kursu proporcjonalna (k_heading)
  *   FINAL  opcjonalny obrot do zadanego kursu koncowego
  *
- * ZAKONCZENIE BEZ CELU: brak postepu przez no_progress_s (straznik
- * przeszkod trzyma naped, poslizg, pod gorke) albo przekroczony
- * timeout_s. Pilot sam nie wie dlaczego stoi - mowi tylko, ze nie
- * dojechal, a decyzje podejmuje warstwa wyzej.
+ * WYMIJANIE (flora_pilot_sense, avoid_n > 0): gdy straznik trzyma jazde
+ * w przod dluzej niz avoid_wait_s, pilot robi objazd przez punkt
+ * posredni: odcinek avoid_len_mm pod katem do biezacego kursu, potem
+ * znowu obrot i jazda na cel. Strone wybiera z sektorow kamery (wiecej
+ * wolnego miejsca; przy remisie ta blizej celu), bez kamery najpierw
+ * strona celu, potem druga. Kolejne proby skrecaja mocniej (kat rosnie
+ * o avoid_step_deg do 90). Punkt posredni musi lezec w obszarze roboczym
+ * (flora_pilot_set_area), inaczej druga strona. Po avoid_n objazdach
+ * bez dojazdu - FAILED / BLOCKED. Pilot nie pamieta przeszkod: kazda
+ * proba patrzy na to, co widac teraz.
+ *
+ * Objazd nie omija straznika: kazdy odcinek dalej jedzie tylko za jego
+ * zgoda, a obrot w miejscu straznik puszcza zawsze.
+ *
+ * ZAKONCZENIE BEZ CELU: brak postepu przez no_progress_s (poslizg, pod
+ * gorke, straznik przy wylaczonym wymijaniu), przekroczony timeout_s albo
+ * wyczerpane objazdy. Decyzje, co dalej, podejmuje warstwa wyzej.
  */
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
+
+#include "flora_area.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,7 +61,10 @@ typedef enum {
     FLORA_PILOT_FAIL_NO_PROGRESS,
     FLORA_PILOT_FAIL_TIMEOUT,
     FLORA_PILOT_FAIL_CANCELLED,
+    FLORA_PILOT_FAIL_BLOCKED,      /**< przeszkoda, objazdy wyczerpane */
 } flora_pilot_fail_t;
+
+#define FLORA_PILOT_VIEW_SECTORS 16
 
 typedef struct {
     float track_mm;        /**< rozstaw kol */
@@ -62,6 +81,11 @@ typedef struct {
     float no_progress_s;
     float progress_mm;     /**< tyle zblizenia (albo st obrotu x10) liczy sie jako postep */
     float timeout_s;       /**< 0 = bez limitu */
+    int   avoid_n;         /**< najwiecej objazdow na zadanie; 0 = bez wymijania */
+    float avoid_wait_s;    /**< tyle stania przed przeszkoda, zanim objazd */
+    float avoid_len_mm;    /**< dlugosc odcinka objazdu */
+    float avoid_deg;       /**< kat pierwszego objazdu od biezacego kursu */
+    float avoid_step_deg;  /**< o tyle mocniej przy kazdej kolejnej probie */
 } flora_pilot_cfg_t;
 
 #define FLORA_PILOT_DEFAULT_CFG()   \
@@ -80,6 +104,11 @@ typedef struct {
         .no_progress_s  = 8.0f,     \
         .progress_mm    = 30.0f,    \
         .timeout_s      = 180.0f,   \
+        .avoid_n        = 4,        \
+        .avoid_wait_s   = 1.5f,     \
+        .avoid_len_mm   = 700.0f,   \
+        .avoid_deg      = 45.0f,    \
+        .avoid_step_deg = 25.0f,    \
     }
 
 typedef struct {
@@ -88,6 +117,8 @@ typedef struct {
     float v_l, v_r;        /**< zadane predkosci kol, mm/s */
     float dist_mm;         /**< do celu; 0 przy samym obrocie */
     float err_deg;         /**< blad kursu wzgledem biezacego celu etapu */
+    bool  detour;          /**< jedzie objazdem (do punktu posredniego) */
+    int   avoids;          /**< objazdy w tym zadaniu */
 } flora_pilot_out_t;
 
 typedef struct {
@@ -100,6 +131,20 @@ typedef struct {
     float t;               /**< czas od startu zadania, s */
     float t_progress;      /**< czas ostatniego postepu */
     float best;            /**< najlepsza dotad miara (odleglosc albo blad kursu) */
+    /* Wymijanie. */
+    bool  blocked;         /**< straznik trzyma jazde w przod (flora_pilot_sense) */
+    bool  view_ok;
+    float view_fov_deg;
+    uint8_t view[FLORA_PILOT_VIEW_SECTORS];  /**< jak FLORA_OBSTACLE_*, od lewej */
+    bool  area_ok;
+    flora_area_t area;
+    float area_margin_mm;
+    float t_blocked;       /**< jak dlugo stoi przed przeszkoda w DRIVE */
+    bool  detour;
+    float wx, wy;          /**< punkt posredni objazdu */
+    int   avoids;
+    int   side;            /**< +1 lewo, -1 prawo; 0 = jeszcze nie wybrana */
+    int   side_tries[2];   /**< proby po prawej [0] i lewej [1] */
     flora_pilot_out_t last;
 } flora_pilot_t;
 
@@ -117,6 +162,19 @@ void flora_pilot_turn(flora_pilot_t *p, float th_deg);
 
 /** Przerywa zadanie: stan FAILED / CANCELLED. Bez zadania nic nie robi. */
 void flora_pilot_cancel(flora_pilot_t *p);
+
+/**
+ * Stan otoczenia przed flora_pilot_update.
+ * @param fwd_blocked straznik nie pozwala jechac w przod
+ * @param sectors     sektory kamery od lewej (FLORA_OBSTACLE_*), NULL = brak
+ *                    swiezego obrazu
+ * @param fov_deg     szerokosc wachlarza sektorow
+ */
+void flora_pilot_sense(flora_pilot_t *p, bool fwd_blocked, const uint8_t *sectors,
+                       float fov_deg);
+
+/** Obszar roboczy dla punktow objazdu; NULL = bez ograniczen. */
+void flora_pilot_set_area(flora_pilot_t *p, const flora_area_t *a, float margin_mm);
 
 /** true w stanach TURN, DRIVE, FINAL. */
 bool flora_pilot_busy(const flora_pilot_t *p);

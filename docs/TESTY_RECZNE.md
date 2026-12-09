@@ -220,8 +220,15 @@ Jazda do punktu (`tele/pilot`), naped w trybie pid:
 - [ ] `cmd/turn 90`: obrot W LEWO o 90 st (kat mapy rosnie przeciwnie do
       zegara). W prawo = zly znak, nie jechac dalej.
 - [ ] Reczna strzalka w panelu w trakcie `goto` przejmuje sterowanie.
-- [ ] Przeszkoda na drodze przy wlaczonym strazniku: staje, po 8 s
-      `failed / no_progress`.
+- [ ] Przeszkoda na drodze przy wlaczonym strazniku i `p_avoid_n 0`:
+      staje, po 8 s `failed / no_progress`.
+- [ ] Wymijanie (`p_avoid_n 4`): pudlo ok. 40 cm na srodku trasy
+      `cmd/goto "3000 0"`. Staje, po ok. 1,5 s obraca sie o 45 st w strone
+      z wiekszym wolnym miejscem, odcinek 0,7 m, wraca na kurs i dojezdza
+      (`tele/pilot`: `detour` 1 w trakcie, `avoids` >= 1, koniec `done`).
+      Pudlo przesuniete w lewo: objazd prawa strona. Bez kontaktu z pudlem.
+- [ ] Sciana w poprzek trasy (deska, zywoplot): po 4 objazdach
+      `failed / blocked`, robot nie wjezdza w nic.
 - [ ] Dobrac `p_vmax`, `p_wmax`, `p_tol_mm` na trawie.
 
 Podlewanie (`tele/water`), po `cmd/pump_cal`:

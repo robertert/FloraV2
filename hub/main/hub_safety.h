@@ -45,3 +45,12 @@ bool hub_safety_autonomy_ok(void);
 
 /** Ostatni werdykt (do telemetrii i testow). */
 void hub_safety_get(flora_guard_out_t *out);
+
+/** Straznik wlaczony i nie pozwala jechac w przod (albo werdykt stary). */
+bool hub_safety_fwd_blocked(void);
+
+/**
+ * Ostatnia wazna ramka przeszkod do wymijania (hub_pilot).
+ * @return false gdy starsza niz 1 s albo jeszcze jej nie bylo
+ */
+bool hub_safety_view(uint8_t sectors[FLORA_GUARD_SECTORS], float *fov_deg);
