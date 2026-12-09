@@ -32,6 +32,10 @@ static struct {
     bool initialized;
 } s_m;
 
+/* Poza s_m: init i deinit zeruja s_m, a odplyw ustawia sie niezaleznie. */
+static flora_mqtt_offline_fn s_sink;
+static void *s_sink_ctx;
+
 /** Skleja temat bazowy ze sciezka wzgledna. */
 static esp_err_t full_topic(char *out, size_t cap, const char *subtopic)
 {
@@ -217,6 +221,18 @@ esp_err_t flora_mqtt_deinit(void)
 esp_err_t flora_mqtt_publish(const char *subtopic, const void *data, size_t len,
                              int qos, bool retain)
 {
+    /* Bez logow w tej galezi: logi tez ida przez MQTT i petla by sie
+     * zamknela na kazdym pomiarze w czasie braku sieci. */
+    flora_mqtt_offline_fn sink = s_sink;
+    if (!s_m.connected && sink) {
+        return sink(subtopic, data, len, s_sink_ctx) == ESP_OK ? ESP_OK : ESP_ERR_INVALID_STATE;
+    }
+    return flora_mqtt_publish_live(subtopic, data, len, qos, retain);
+}
+
+esp_err_t flora_mqtt_publish_live(const char *subtopic, const void *data, size_t len,
+                                  int qos, bool retain)
+{
     ESP_RETURN_ON_FALSE(s_m.initialized, ESP_ERR_INVALID_STATE, TAG, "nie zainicjalizowano");
     ESP_RETURN_ON_FALSE(s_m.connected, ESP_ERR_INVALID_STATE, TAG, "brak polaczenia z brokerem");
 
@@ -288,4 +304,15 @@ esp_err_t flora_mqtt_subscribe(const char *subtopic, int qos,
 bool flora_mqtt_is_connected(void)
 {
     return s_m.initialized && s_m.connected;
+}
+
+void flora_mqtt_set_offline_sink(flora_mqtt_offline_fn fn, void *ctx)
+{
+    s_sink_ctx = ctx;
+    s_sink = fn;
+}
+
+bool flora_mqtt_outbox_empty(void)
+{
+    return s_m.initialized && esp_mqtt_client_get_outbox_size(s_m.client) == 0;
 }

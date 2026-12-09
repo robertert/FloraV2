@@ -368,6 +368,7 @@ Ten sam plik `.c` kompiluje się `gcc` na komputerze i `xtensa-gcc` na ESP.
 | `flora_ota` | aktualizacja z serwera: manifest, SHA-256, próba i powrót |
 | `flora_diag` | logi W/E przez MQTT z buforem startu, informacja o starcie |
 | `flora_store` | NVS: odczyt z domyślną bez zapisu, natychmiastowy commit, float jako u32 |
+| `flora_spool` | bufor telemetrii na czas braku połączenia: dziennik rekordów we flashu (czysty C, test hostowy) |
 
 **Logika (czysty C):**
 
@@ -551,6 +552,7 @@ w zadaniach: zawieszone zadanie aplikacji nie zatrzyma kontroli silników.
 | `hub_water` | automatyczne podlewanie (`flora_water`) |
 | `hub_mission` | szukanie słońca (`flora_mission` + `flora_seek`) |
 | `hub_power` | polityka energii, klucz MDD10A, głęboki sen, klucz masztu |
+| `hub_spool` | bufor telemetrii: partycja `spool`, odpływ offline z `flora_mqtt`, wysyłka zaległości na `buf/*` |
 | `hub_diag` | logi i informacja o starcie |
 | `hub_ota` | aktualizacja z serwera |
 | `bringup_*` | testy rozruchowe sprzętu (napęd, zasilanie, czujniki, hydraulika, sieć), zaliczone i zostawione do ponownego użycia |
@@ -1302,14 +1304,42 @@ unikalne w całej telemetrii (wymóg parsera Telegrafa).
 | Prefiks | Treść |
 |---|---|
 | `status` | online / offline (retain + testament) |
-| `tele/*` | stan bryły: `drive`, `pid`, `pose*`, `nav_sun`, `power`, `soil`, `sonar`, `temp`, `pump`, `mast`, `sys`, `safety`, `pilot`, `water`, `mission`, `energy`, `sleep`, `rec`, `track_cal`, `wheel_cal`, `boot`, `log`, `ota`, `tunnel` |
+| `tele/*` | stan bryły: `drive`, `pid`, `pose*`, `nav_sun`, `power`, `soil`, `sonar`, `temp`, `pump`, `mast`, `sys`, `safety`, `pilot`, `water`, `mission`, `energy`, `sleep`, `rec`, `track_cal`, `wheel_cal`, `boot`, `log`, `ota`, `spool` |
 | `head/*` | wiadomości głowicy i tagcamu przekazane przez bryłę: `attitude`, `sun`, `weather`, `status`, `hello`, `mag`, `mag_cal`, `level_cal`, `obstacles`, `tags`, `cam`, `link`, `sys` |
-| `config_*` | bieżąca konfiguracja (retain): `config_nav`, `config_drive`, `config_auto`, `config_guard`, `config_pilot`, `config_water`, `config_seek`, `config_energy`, `config_cal`, `config_tags/<id>` |
+| `config_*` | bieżąca konfiguracja (retain): `config_nav`, `config_drive`, `config_auto`, `config_guard`, `config_pilot`, `config_water`, `config_seek`, `config_energy`, `config_spool`, `config_cal`, `config_tags/<id>` |
+| `buf/*` | zaległości z bufora bryły: `buf/tele/<nazwa>`, `buf/head/<nazwa>`, treść z polem `ts` (czas pomiaru) |
 | `cmd/*` | komendy (lista w załączniku 18.3), odpowiedź na `ack/<komenda>` |
 | `rec/data` | nagranie przejazdu |
 
-ATTITUDE (20 Hz) publikowane najwyżej 5 Hz, MAG_INFO 1 Hz. Publikacja tylko
-przy połączonym brokerze.
+ATTITUDE (20 Hz) publikowane najwyżej 5 Hz, MAG_INFO 1 Hz.
+
+**Bufor na czas braku połączenia** (`flora_spool`, `hub_spool`, wymaganie
+T-04). Bez połączenia `flora_mqtt_publish` oddaje publikację do odpływu
+offline zamiast ją porzucić. Bryła zapisuje do partycji flash `spool` (4 MB)
+tylko pomiary warunków i pozę: `tele/power`, `soil`, `temp`, `water`, `pose`
+(wariant główny), `head/weather`, `head/sun`, każdy temat najwyżej raz na
+`spool_s` (domyślnie 60 s, ok. 2 MB na dobę, czyli ok. 2 dni bez sieci).
+Szybkie tematy diagnostyczne idą tylko na żywo, a wiadomości głowicy spoza
+listy (np. wynik kalibracji) czekają nieodczytane do połączenia.
+
+- Format: dziennik rekordów w sektorach po 4 kB w kółko, pełny bufor kasuje
+  najstarszy sektor. Magic rekordu zapisywany na końcu i CRC32, więc
+  przerwany zapis jest wykrywany przy skanie po starcie; znacznik
+  „wysłane” to bajt programowany z 0xFF na 0x00, bez NVS. Przeżywa reset,
+  deep sleep i zanik zasilania.
+- Czas: rekord ma czas unix, gdy zegar jest ustawiony; bez zegara czas od
+  startu i identyfikator rozruchu, przeliczany po synchronizacji SNTP w tym
+  samym rozruchu (z innego rozruchu odrzucany, licznik `no_time`).
+- Wysyłka po połączeniu: partie po 20, QoS 1, na `buf/<temat>` z polem `ts`;
+  partia oznaczana jako wysłana dopiero, gdy outbox klienta jest pusty
+  (broker potwierdził). Zerwanie = partia idzie jeszcze raz; duplikat
+  nadpisuje ten sam punkt w InfluxDB. Telegraf ma na `buf/#` osobne wejście
+  z `json_time_key = "ts"`, więc punkty trafiają w te same serie co na żywo,
+  z czasem pomiaru. Sen czeka na wysyłkę zaległości najwyżej 60 s.
+- Stan na `tele/spool` co 10 s: `pending`, `stored`, `sent`, `dropped`,
+  `bad`, `no_time`, `errors`, `oldest_s`. Przełączniki `spool_en` (domyślnie
+  1) i `spool_s` w `config_spool`. Bez partycji (stara tablica) bufor się nie
+  włącza i telemetria działa jak dawniej.
 
 ### 11.3 Konfiguracja zdalna
 
@@ -1336,7 +1366,8 @@ zasilania), float jako u32 przez przepisanie bitów.
 
 Tablica partycji (`hub/partitions.csv`, `node/partitions.csv`): NVS 24 kB,
 `otadata`, `phy_init`, rezerwa 64 kB na zrzut awarii, dwa sloty aplikacji
-po 3 MB (obraz ok. 1,1 MB). NVS zostało w miejscu z układu jednoaplikacyjnego,
+po 3 MB (obraz ok. 1,1 MB), w bryle dodatkowo `spool` 4 MB na bufor
+telemetrii (na końcu, od 0x630000). NVS zostało w miejscu z układu jednoaplikacyjnego,
 więc przejście na OTA nie skasowało kalibracji. Tablicy nie da się zmienić
 przez OTA.
 
@@ -1465,7 +1496,7 @@ kontrola luk w numeracji), `plot.py` (trajektorie wariantów + znaczniki).
 ### 14.2 Testy hostowe
 
 `sh tools/host_tests.sh` (lokalnie i w CI): `pid`, `nav`, `heading`,
-`guard`, `pilot`, `scan`, `water`, `energy`, `seek`, `mission`,
+`guard`, `pilot`, `scan`, `water`, `energy`, `seek`, `mission`, `spool`,
 `replay` (syntetyczne nagranie z `simlog.c` odtwarzane `replay.c`)
 i kompilacja runnera `flora_ground`. Przykłady scenariuszy:
 

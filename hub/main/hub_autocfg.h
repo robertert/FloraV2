@@ -56,6 +56,11 @@
  *   e_v_surv     ponizej: przetrwanie, maszt wylaczony [V] (< e_v_save)
  *   e_night_s    dlugosc snu w nocy [s]; 0 = bez snu nocnego
  *   e_day_s      dlugosc snu w dzien w trybie normalnym; 0 = bez snu
+ *
+ * BUFOR TELEMETRII, config_spool (hub_spool.h) - jedyna grupa domyslnie
+ * WLACZONA, bo tylko zapisuje pomiary, niczym nie rusza:
+ *   spool_en     1 = bez polaczenia pomiary ida do flasha i sa wysylane pozniej
+ *   spool_s      odstep zapisu jednego tematu bez polaczenia [s]
  */
 #pragma once
 
@@ -101,6 +106,9 @@ typedef enum {
     HUB_AC_E_NIGHT_S,
     HUB_AC_E_DAY_S,
 
+    HUB_AC_SPOOL_EN,
+    HUB_AC_SPOOL_S,
+
     HUB_AC_COUNT
 } hub_ac_key_t;
 
@@ -134,5 +142,5 @@ esp_err_t hub_autocfg_area_cmd(const char *arg);
 void hub_autocfg_area(hub_area_t *out);
 
 /** Publikuje config_auto, config_guard, config_pilot, config_water,
- *  config_seek i config_energy (retain). */
+ *  config_seek, config_energy i config_spool (retain). */
 void hub_autocfg_publish(void);

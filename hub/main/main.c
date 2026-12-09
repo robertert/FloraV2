@@ -23,6 +23,7 @@
 #include "bringup_power.h"
 #include "hub_auto.h"
 #include "hub_autocfg.h"
+#include "hub_spool.h"
 #include "hub_diag.h"
 #include "hub_links.h"
 #include "hub_ota.h"
@@ -84,6 +85,9 @@ static void bringup_task(void *arg)
     /* Siec pierwsza, ale jej brak nie blokuje reszty: klient MQTT ponawia
      * w tle, a telemetria zacznie plynac, gdy broker sie pojawi. */
     bringup_net_connect();
+    /* Bufor telemetrii przed telemetria: od pierwszego pomiaru wszystko,
+     * co przyjdzie bez polaczenia, trafia do flasha (hub_spool.h). */
+    hub_spool_start();
     ESP_ERROR_CHECK(hub_telemetry_start(s_ina));
     hub_links_start();
     /* Funkcje autonomiczne (straznik, pilot, podlewanie, misja, sen):

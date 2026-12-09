@@ -284,6 +284,26 @@ samych klatkach. Uwaga: harness NIE wykryje bledow pamieci, bo na komputerze
 stos ma megabajty - tak przeszlo przepelnienie stosu, ktore na ESP wywalalo
 zadanie po dwoch sekundach.
 
+## Bufor telemetrii (domyslnie WLACZONY)
+
+Bez polaczenia z brokerem bryla zapisuje pomiary warunkow do partycji flash
+`spool` (4 MB) i wysyla je po powrocie sieci na `buf/<temat>` z polem `ts`.
+Telegraf zapisuje je z czasem pomiaru w tych samych seriach co na zywo, wiec
+w Grafanie nie ma luki. Szczegoly: `hub/main/hub_spool.h`,
+`components/flora_spool/include/flora_spool.h`, architektura rozdzial 11.2.
+
+```sh
+mosquitto_sub -t 'flora/robot1/tele/spool' -v     # pending, dropped, oldest_s
+mosquitto_sub -t 'flora/robot1/buf/#' -v          # wysylane zaleglosci
+mosquitto_pub -t flora/robot1/cmd/config/spool_s -m 300   # rzadziej, dluzej
+mosquitto_pub -t flora/robot1/cmd/config/spool_en -m 0    # wylacza zapis
+```
+
+Partycja wymaga tablicy partycji z `hub/partitions.csv` - po jej zmianie
+bryle wgrywa sie kablem. Bez partycji bufor sie nie wlacza (ostrzezenie
+w logu), reszta dziala jak dawniej. Test: [`TESTY_RECZNE.md`](TESTY_RECZNE.md),
+punkt 9.
+
 ## Funkcje autonomiczne (domyslnie WYLACZONE)
 
 Kod petli wysokiego poziomu jest w firmware bryly, ale kazda funkcja ma

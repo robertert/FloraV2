@@ -34,6 +34,7 @@
 #include "esp_wifi.h"
 
 #include "hub_telemetry.h"
+#include "hub_spool.h"
 #include "hub_config.h"
 #include "hub_diag.h"
 #include "hub_drive.h"
@@ -775,13 +776,16 @@ static void pub_link(void)
 }
 
 /** Publikuje wiadomosci glowicy, ktore przyszly od poprzedniego taktu. */
-static void pub_head(bool attitude_due)
+/** Publikuje wiadomosci glowicy, ktore przyszly od poprzedniego taktu.
+ *  env_only: tylko pogoda i swiatlo (bez polaczenia, do bufora); reszta
+ *  czeka nieodczytana, wiec np. wynik kalibracji pojdzie po polaczeniu. */
+static void pub_head(bool attitude_due, bool env_only)
 {
     static uint32_t seq_hello, seq_att, seq_sun, seq_wx, seq_st, seq_obs, seq_tags, seq_cam;
     static uint32_t seq_mag, seq_magcal, seq_lvl;
 
     flora_hello_t hello;
-    if (hub_links_get(FLORA_MSG_HELLO, &hello, sizeof hello, &seq_hello)) {
+    if (!env_only && hub_links_get(FLORA_MSG_HELLO, &hello, sizeof hello, &seq_hello)) {
         flora_mqtt_publish_fmt("head/hello", 0, false,
                                "{\"ver\":%u,\"sensors\":%u,\"fw\":%" PRIu32 "}",
                                hello.msgs_version, hello.sensors_present, hello.fw_build);
@@ -790,7 +794,7 @@ static void pub_head(bool attitude_due)
     /* ATTITUDE przychodzi 20 Hz, publikujemy najwyzej 5 Hz. Nie ruszamy
      * seq miedzy publikacjami, wiec zawsze idzie najswiezsza probka. */
     flora_attitude_t a;
-    if (attitude_due && hub_links_get(FLORA_MSG_ATTITUDE, &a, sizeof a, &seq_att)) {
+    if (attitude_due && !env_only && hub_links_get(FLORA_MSG_ATTITUDE, &a, sizeof a, &seq_att)) {
         /* Wiek probki tylko przy TIME_SYNC - inaczej znacznik jest
          * w zegarze glowicy i roznica nic nie znaczy (-1). */
         long age_ms = -1;
@@ -820,7 +824,7 @@ static void pub_head(bool attitude_due)
 
     /* Diagnostyka magnetometru 1 Hz - test D-009 (silniki on/off). */
     flora_mag_info_t mi;
-    if (hub_links_get(FLORA_MSG_MAG_INFO, &mi, sizeof mi, &seq_mag)) {
+    if (!env_only && hub_links_get(FLORA_MSG_MAG_INFO, &mi, sizeof mi, &seq_mag)) {
         flora_mqtt_publish_fmt("head/mag", 0, false,
                                "{\"field_h_ut\":%.2f,\"dip_deg\":%.2f,\"field_ut\":%.2f,"
                                "\"gyro_bias_dps\":%.3f,\"hdg_sigma_deg\":%.2f,"
@@ -837,7 +841,7 @@ static void pub_head(bool attitude_due)
 
     /* Wynik kalibracji - retain, zeby panel otwarty pozniej go widzial. */
     flora_mag_cal_result_t mc;
-    if (hub_links_get(FLORA_MSG_MAG_CAL_RESULT, &mc, sizeof mc, &seq_magcal)) {
+    if (!env_only && hub_links_get(FLORA_MSG_MAG_CAL_RESULT, &mc, sizeof mc, &seq_magcal)) {
         flora_mqtt_publish_fmt("head/mag_cal", 1, true,
                                "{\"cal_status\":%u,\"sectors\":%u,\"samples\":%u,"
                                "\"off_x_ut\":%.2f,\"off_y_ut\":%.2f,\"off_z_ut\":%.2f,"
@@ -851,7 +855,7 @@ static void pub_head(bool attitude_due)
     }
 
     flora_level_cal_result_t lc;
-    if (hub_links_get(FLORA_MSG_LEVEL_CAL_RESULT, &lc, sizeof lc, &seq_lvl)) {
+    if (!env_only && hub_links_get(FLORA_MSG_LEVEL_CAL_RESULT, &lc, sizeof lc, &seq_lvl)) {
         flora_mqtt_publish_fmt("head/level_cal", 1, true,
                                "{\"lvl_status\":%u,\"step\":%u,\"meas_pitch_deg\":%.2f,"
                                "\"meas_roll_deg\":%.2f,\"off_pitch_deg\":%.2f,\"off_roll_deg\":%.2f}",
@@ -876,14 +880,14 @@ static void pub_head(bool attitude_due)
     }
 
     flora_head_status_t st;
-    if (hub_links_get(FLORA_MSG_HEAD_STATUS, &st, sizeof st, &seq_st)) {
+    if (!env_only && hub_links_get(FLORA_MSG_HEAD_STATUS, &st, sizeof st, &seq_st)) {
         flora_mqtt_publish_fmt("head/status", 0, false,
                                "{\"uptime_s\":%" PRIu32 ",\"sensors_ok\":%u,\"errors\":%u}",
                                st.uptime_ms / 1000, st.sensors_ok, st.error_count);
     }
 
     flora_obstacles_t o;
-    if (hub_links_get(FLORA_MSG_OBSTACLES, &o, sizeof o, &seq_obs)) {
+    if (!env_only && hub_links_get(FLORA_MSG_OBSTACLES, &o, sizeof o, &seq_obs)) {
         char buf[160];
         int n = snprintf(buf, sizeof buf, "{\"fov_deg\":%.1f,\"valid\":%s,\"cm\":[",
                          o.fov_cdeg / 100.0f, o.valid ? "true" : "false");
@@ -895,7 +899,7 @@ static void pub_head(bool attitude_due)
     }
 
     flora_tags_t t;
-    if (hub_links_get(FLORA_MSG_TAGS, &t, sizeof t, &seq_tags)) {
+    if (!env_only && hub_links_get(FLORA_MSG_TAGS, &t, sizeof t, &seq_tags)) {
         char buf[256];
         int n = snprintf(buf, sizeof buf, "{\"tags\":[");
         for (int i = 0; i < t.count && i < FLORA_TAGS_MAX; i++) {
@@ -909,7 +913,7 @@ static void pub_head(bool attitude_due)
     }
 
     flora_cam_status_t c;
-    if (hub_links_get(FLORA_MSG_CAM_STATUS, &c, sizeof c, &seq_cam)) {
+    if (!env_only && hub_links_get(FLORA_MSG_CAM_STATUS, &c, sizeof c, &seq_cam)) {
         flora_mqtt_publish_fmt("head/cam", 0, false,
                                "{\"uptime_s\":%" PRIu32 ",\"frames\":%u,\"errors\":%u,"
                                "\"camera_ok\":%s}",
@@ -923,6 +927,17 @@ static void pub_head(bool attitude_due)
 /** true co `every_ms`, liczone w taktach zadania. */
 #define DUE(tick, every_ms) ((tick) % ((every_ms) / TICK_MS) == 0)
 
+/** Takt bez polaczenia: tematy z listy hub_spool, reszta czeka. */
+static void offline_tick(uint32_t tick)
+{
+    if (s_ina && DUE(tick, 500)) { pub_power(); }
+    if (hub_nav_ready() && DUE(tick, 500)) { pub_pose(); }
+    if (s_soil_ok && DUE(tick, 2000)) { pub_soil(); }
+    if (s_temp_ok) { temp_step(DUE(tick, 2000)); } else { temp_retry(); }
+    if (s_level && DUE(tick, 1000)) { pub_water(); }
+    if (hub_links_handle()) { pub_head(false, true); }
+}
+
 static void telemetry_task(void *arg)
 {
     TickType_t wake = xTaskGetTickCount();
@@ -934,6 +949,12 @@ static void telemetry_task(void *arg)
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(TICK_MS));
         if (!flora_mqtt_is_connected()) {
             was_connected = false;
+            /* Bez bufora nie ma po co liczyc - kazda publikacja by przepadla.
+             * Z buforem tylko pomiary warunkow: flora_mqtt oddaje je do
+             * hub_spool, a ten zapisuje kazdy temat najwyzej raz na spool_s. */
+            if (hub_spool_ready()) {
+                offline_tick(tick);
+            }
             continue;
         }
         /* Po kazdym (ponownym) polaczeniu - broker mogl byc zrestartowany
@@ -975,7 +996,7 @@ static void telemetry_task(void *arg)
 
         if (hub_links_handle()) {
             if (DUE(tick, 2000)) { pub_link(); }
-            pub_head(DUE(tick, 200));
+            pub_head(DUE(tick, 200), false);
         }
     }
 }

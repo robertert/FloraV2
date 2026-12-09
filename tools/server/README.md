@@ -189,7 +189,7 @@ ssh flora 'sudo install -o root -g root -m 755 /tmp/flora-deploy /usr/local/bin/
 | login | uprawnienia |
 |---|---|
 | `robot1` | tylko `flora/robot1/#` |
-| `telegraf` | tylko odczyt `flora/#` |
+| `telegraf` | tylko odczyt `flora/#` (dwa wejscia: na zywo i zaleglosci z bufora `flora/+/buf/#`, patrz `tools/telemetry/telegraf.conf`) |
 | `panel` | wszystko, lacznie z komendami jazdy i pompki |
 
 Zmiana hasla: edycja `.env`, potem `sudo ./setup.sh` (bez argumentow)

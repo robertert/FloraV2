@@ -19,3 +19,7 @@ coredump, data, coredump, 0x12000, 64K
 # Sloty po 3 MB: obraz ma dzis ~1,1 MB, zapas na BLE i kolejne funkcje.
 ota_0,    app,  ota_0,    0x30000, 3M
 ota_1,    app,  ota_1,    ,        3M
+# Bufor telemetrii na czas braku polaczenia (hub/main/hub_spool.h). Na koncu,
+# wiec dopisanie nie przesuwa niczego wyzej. Ok. 220 B na pomiar, 7 tematow:
+# przy spool_s 60 s ok. 2 MB na dobe (2 dni bez sieci), przy 300 s ok. 10 dni.
+spool,    data, undefined, ,       4M

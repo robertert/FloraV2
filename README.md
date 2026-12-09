@@ -234,6 +234,10 @@ a replay tool that re-runs recorded drives on a laptop.
   warning is published over MQTT with TLS and authentication; commands are
   acknowledged; parameters and calibrations live in NVS and can be changed
   remotely without reflashing.
+- **Offline buffering.** Without a broker connection, environment
+  measurements go to a power-loss-safe ring log in a dedicated flash
+  partition (CRC, write-last commit markers) and are replayed later with
+  their original timestamps, so the time series have no gaps.
 - **Backend.** Caddy (HTTPS), Mosquitto, Telegraf, InfluxDB and Grafana in
   Docker on a VPS, deployed by GitHub Actions from version tags with a health
   check and automatic rollback.

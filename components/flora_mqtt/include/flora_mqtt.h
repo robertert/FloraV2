@@ -80,10 +80,18 @@ esp_err_t flora_mqtt_deinit(void);
  *
  * @param qos     0 bez potwierdzenia, 1 co najmniej raz, 2 dokladnie raz
  * @param retain  broker zapamieta wiadomosc i poda nowym subskrybentom
- * @return ESP_ERR_INVALID_STATE gdy brak polaczenia z brokerem
+ * Bez polaczenia wiadomosc trafia do odplywu offline (jesli ustawiony,
+ * patrz flora_mqtt_set_offline_sink) - on decyduje, czy ja zachowac.
+ *
+ * @return ESP_ERR_INVALID_STATE gdy brak polaczenia z brokerem i odplyw
+ *         wiadomosci nie przyjal
  */
 esp_err_t flora_mqtt_publish(const char *subtopic, const void *data, size_t len,
                              int qos, bool retain);
+
+/** Jak flora_mqtt_publish, ale nigdy do odplywu offline: tylko na zywo. */
+esp_err_t flora_mqtt_publish_live(const char *subtopic, const void *data, size_t len,
+                                  int qos, bool retain);
 
 /** Wygodna wersja dla tekstu zakonczonego zerem. */
 esp_err_t flora_mqtt_publish_str(const char *subtopic, const char *text,
@@ -108,6 +116,20 @@ esp_err_t flora_mqtt_subscribe(const char *subtopic, int qos,
                                flora_mqtt_data_cb_t cb, void *ctx);
 
 bool flora_mqtt_is_connected(void);
+
+/**
+ * Odplyw offline: dostaje publikacje (temat WZGLEDNY) wyslane bez polaczenia.
+ * Wolany z zadania, ktore publikuje. ESP_OK = przyjete (publish zwraca ESP_OK),
+ * kazdy blad = odrzucone (publish zwraca ESP_ERR_INVALID_STATE jak dotad).
+ */
+typedef esp_err_t (*flora_mqtt_offline_fn)(const char *subtopic, const void *data,
+                                           size_t len, void *ctx);
+
+/** Ustawia odplyw offline; NULL wylacza. */
+void flora_mqtt_set_offline_sink(flora_mqtt_offline_fn fn, void *ctx);
+
+/** true, gdy wszystkie wiadomosci QoS >= 1 zostaly potwierdzone przez broker. */
+bool flora_mqtt_outbox_empty(void);
 
 #ifdef __cplusplus
 }

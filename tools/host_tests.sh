@@ -62,6 +62,11 @@ run mission "$OUT/mission"
 $CC $CFLAGS -Iflora_pilot/include -o "$OUT/scan" flora_pilot/host/test_scan.c flora_pilot/flora_scan.c -lm
 run scan "$OUT/scan"
 
+# Bufor telemetrii na czas braku polaczenia, na flashu symulowanym w RAM.
+# shellcheck disable=SC2086
+$CC $CFLAGS -Iflora_spool/include -o "$OUT/spool" flora_spool/host/test.c flora_spool/flora_spool.c
+run spool "$OUT/spool"
+
 # Nagranie -> odtworzenie: syntetyczny przejazd przez replay (flora_navcore).
 NAVSRC="flora_nav/flora_navcore.c flora_nav/flora_ekf.c flora_nav/flora_sun.c flora_nav/flora_sungate.c"
 # shellcheck disable=SC2086

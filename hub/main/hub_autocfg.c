@@ -20,11 +20,11 @@
 
 static const char *TAG = "autocfg";
 
-typedef enum { G_SWITCH, G_GUARD, G_PILOT, G_WATER, G_SEEK, G_ENERGY, G_COUNT } group_t;
+typedef enum { G_SWITCH, G_GUARD, G_PILOT, G_WATER, G_SEEK, G_ENERGY, G_SPOOL, G_COUNT } group_t;
 
 static const char *const GROUP_TOPIC[G_COUNT] = {
     "config_auto", "config_guard", "config_pilot", "config_water", "config_seek",
-    "config_energy",
+    "config_energy", "config_spool",
 };
 
 /* Klucz MQTT = klucz NVS (najwyzej 15 znakow). Kolejnosc jak hub_ac_key_t. */
@@ -71,6 +71,9 @@ static const struct {
     [HUB_AC_E_V_SURV]   = { "e_v_surv",   G_ENERGY, 12.2f, 11.0f, 13.2f, false },
     [HUB_AC_E_NIGHT_S]  = { "e_night_s",  G_ENERGY, 1800, 0, 21600, true },
     [HUB_AC_E_DAY_S]    = { "e_day_s",    G_ENERGY, 0, 0, 21600, true },
+
+    [HUB_AC_SPOOL_EN]   = { "spool_en",   G_SPOOL, 1, 0, 1, true },
+    [HUB_AC_SPOOL_S]    = { "spool_s",    G_SPOOL, 60, 10, 3600, true },
 };
 
 static volatile float    s_val[HUB_AC_COUNT];

@@ -264,3 +264,27 @@ Sen i energia (`tele/energy`):
 - [ ] Klucz MDD10A (po zbudowaniu modulu): `mdd_key_en 1`, pierwsza
       komenda jazdy rusza po ok. 0,1 s, 10 s po zatrzymaniu pobor spada
       o ok. 50 mA.
+
+## 9. Bufor telemetrii (wymaganie T-04)
+
+Wymaga nowej tablicy partycji (partycja `spool`), wiec bryle wgrac KABLEM
+(`./dev.sh hub flash`), nie przez OTA. NVS zostaje, kalibracje tez.
+Telegraf na serwerze musi miec nowa konfiguracje (wejscie `flora/+/buf/#`).
+
+- [ ] Po starcie w logu `bufor 4096 kB, do wyslania 0 rekordow`;
+      `config_spool` pokazuje `spool_en 1`, `spool_s 60`; `tele/spool` co 10 s.
+- [ ] Wylaczyc router (albo AP) na ok. 10 min. Po powrocie w logu
+      `wysylam zaleglosci: N rekordow` (ok. 7 na minute), potem
+      `zaleglosci wyslane`, `tele/spool` `pending` schodzi do 0.
+- [ ] Grafana: `power`, `soil`, `temp`, `weather`, `sun` w okresie bez sieci
+      maja punkty co ok. 60 s (zamiast luki), w tych samych seriach co na zywo.
+- [ ] Restart brokera (`docker restart` mosquitto na serwerze) w trakcie pracy:
+      jak wyzej, bez luki.
+- [ ] Zanik zasilania: wylaczyc router, po 5 min odciac zasilanie bryly na
+      chwile, wlaczyc router. Po starcie `do wyslania N` > 0 i punkty sprzed
+      odciecia trafiaja do bazy. Bez sieci po starcie zegar nie jest
+      ustawiony: pomiary z tego rozruchu dostana czas po synchronizacji SNTP,
+      wiec przy tescie router wlaczyc przed ponownym startem bryly albo
+      zaakceptowac `no_time` > 0 dla rekordow z rozruchu bez zegara.
+- [ ] `oldest_s` w `tele/spool` przy dluzszej przerwie: wiek najstarszego
+      niewyslanego pomiaru; `dropped` > 0 dopiero po ok. 2 dobach bez sieci.

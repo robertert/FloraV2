@@ -15,6 +15,7 @@
 #include "esp_sleep.h"
 #include "esp_timer.h"
 
+#include "hub_spool.h"
 #include "hub_autocfg.h"
 #include "hub_drive.h"
 #include "hub_headcal.h"
@@ -219,7 +220,8 @@ static bool ota_unconfirmed(void)
 static bool quiet(void)
 {
     return !ota_unconfirmed() && motors_idle() && !flora_pump_is_running() && hub_mission_may_sleep() &&
-           !hub_ota_in_progress() && !hub_headcal_running() && !hub_rec_active();
+           !hub_ota_in_progress() && !hub_headcal_running() && !hub_rec_active() &&
+           !hub_spool_draining();
 }
 
 static void go_to_sleep(uint32_t seconds, flora_energy_mode_t mode)
