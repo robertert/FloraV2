@@ -45,7 +45,16 @@
  *   w_soak_s     czas wsiakania miedzy dawkami
  *   w_day_ml     limit na dobe
  *
- * SZUKANIE SLONCA, config_seek (obszar osobno: cmd/area):
+ * OBSZAR ROBOCZY (w config_seek: area i area_src):
+ *   - cmd/area "xmin ymin xmax ymax" w mm - reczny, ma pierwszenstwo,
+ *   - bez niego prostokat rozpiety na mapie palikow (cmd/tag), jak w pracy:
+ *     paliki w naroznikach wyznaczaja obszar,
+ *   - bez obu (np. plansza w domu) granica nie jest pilnowana.
+ *   Srodek robota trzyma sie HUB_AREA_MARGIN_MM od granicy: tylko tam
+ *   pilot przyjmuje cel (cmd/goto, klik na mapie) i tam szukanie slonca
+ *   kladzie punkty probne. Reczna jazda nie jest ograniczana (serwis).
+ *
+ * SZUKANIE SLONCA, config_seek:
  *   s_len_mm     dlugosc probnego odcinka
  *   s_ratio      cien = jasnosc ponizej tej czesci niedawnego maksimum
  *   s_hold_s     tyle musi trwac cien
@@ -118,6 +127,17 @@ typedef struct {
     float xmin, ymin, xmax, ymax;
 } hub_area_t;
 
+/** Skad obszar roboczy. */
+typedef enum {
+    HUB_AREA_NONE,     /**< nie okreslony: granica nie jest pilnowana */
+    HUB_AREA_TAGS,     /**< prostokat rozpiety na palikach */
+    HUB_AREA_MANUAL,   /**< cmd/area */
+} hub_area_src_t;
+
+/** Srodek robota od granicy obszaru [mm]: pol dlugosci korpusu (ok. 330)
+ *  z zapasem na blad pozycji i paliki w naroznikach. */
+#define HUB_AREA_MARGIN_MM 400.0f
+
 /** Czyta NVS. Wolac raz, zaraz po flora_store_init(). */
 void hub_autocfg_load(void);
 
@@ -139,7 +159,13 @@ esp_err_t hub_autocfg_set(const char *key, const char *value);
 /** cmd/area: "xmin ymin xmax ymax" w mm albo "-" (kasuje). Boki min. 1 m. */
 esp_err_t hub_autocfg_area_cmd(const char *arg);
 
+/** Tylko reczny obszar z cmd/area. */
 void hub_autocfg_area(hub_area_t *out);
+
+/** Obszar, ktory obowiazuje: reczny, a bez niego z palikow. */
+hub_area_src_t hub_autocfg_area_eff(hub_area_t *out);
+
+const char *hub_autocfg_area_src_name(hub_area_src_t src);
 
 /** Publikuje config_auto, config_guard, config_pilot, config_water,
  *  config_seek, config_energy i config_spool (retain). */

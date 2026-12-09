@@ -320,7 +320,7 @@ mosquitto_sub -t 'flora/robot1/config_auto' -v    # stan przelacznikow
 | `guard_en` | straznik napedu: weto przeszkod (kamera, sonary), przechyl, napiecie, stare dane | `flora_guard` | `hub_safety` | `tele/safety` |
 | `pilot_en` | jazda do punktu: `cmd/goto "x y [th]"`, `cmd/turn "th"` | `flora_pilot` | `hub_pilot` | `tele/pilot` |
 | `water_en` | podlewanie z histereza wilgotnosci | `flora_water` | `hub_water` | `tele/water` |
-| `mission_en` | szukanie slonca: ucieczka z cienia w granicach `cmd/area` | `flora_seek`, `flora_mission` | `hub_mission` | `tele/mission` |
+| `mission_en` | szukanie slonca: ucieczka z cienia w granicach obszaru roboczego (paliki albo `cmd/area`) | `flora_seek`, `flora_mission` | `hub_mission` | `tele/mission` |
 | `sleep_en` | gleboki sen i wylaczanie masztu wg napiecia i pory | `flora_energy` | `hub_power` | `tele/energy` |
 | `mdd_key_en` | klucz 12 V sterownika MDD10A na GPIO42 | - | `hub_power` | - |
 

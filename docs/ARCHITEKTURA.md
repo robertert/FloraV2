@@ -1152,6 +1152,12 @@ limit mocy. Nie dotyka silników - werdykt egzekwuje wyłącznie `hub_drive`.
 
 Wejście: poza z EKF. Wyjście: zadane prędkości kół w mm/s dla pętli PID.
 
+Cel spoza obszaru roboczego pomniejszonego o margines jest odrzucany
+(`ESP_ERR_NOT_ALLOWED`, opis obszaru w 10.5). Prostokąt jest wypukły, więc
+sprawdzenie samego celu wystarcza: prosta jazda od punktu w środku do celu
+w środku cała zostaje w środku. Robot stojący poza obszarem może do niego
+wrócić.
+
 ```
 IDLE -> TURN <-> DRIVE -> FINAL -> DONE
                    |
@@ -1246,6 +1252,16 @@ Podlewanie jest dozwolone zawsze, gdy robot stoi - także w `FAULT`: roślina
 nie może uschnąć dlatego, że koło się zaklinowało.
 
 Komendy: `cmd/area "xmin ymin xmax ymax"`, `cmd/mission seek|reset|stop`.
+
+**Obszar roboczy** (`flora_area`, `hub_autocfg_area_eff`): prostokąt
+w układzie mapy. Ręczny `cmd/area` ma pierwszeństwo, bez niego obszar to
+prostokąt rozpięty na palikach z mapy (`cmd/tag`), jak w założeniach pracy
+(paliki w narożnikach). Bok krótszy niż 1 m albo brak palików = obszar
+nieokreślony, wtedy granica nie jest pilnowana (plansza w domu). Środek
+robota trzyma się `HUB_AREA_MARGIN_MM` (400 mm) od granicy: tam szukanie
+słońca kładzie punkty próbne i tylko tam pilot przyjmuje cel. Ręczna jazda
+nie jest ograniczana. Bieżący obszar i jego źródło (`area_src`: `manual`,
+`tags`, `none`) są w `config_seek` i `tele/pilot`.
 
 ### 10.6 Energia i sen (`flora_energy`, `hub_power`)
 
@@ -1496,7 +1512,7 @@ kontrola luk w numeracji), `plot.py` (trajektorie wariantów + znaczniki).
 ### 14.2 Testy hostowe
 
 `sh tools/host_tests.sh` (lokalnie i w CI): `pid`, `nav`, `heading`,
-`guard`, `pilot`, `scan`, `water`, `energy`, `seek`, `mission`, `spool`,
+`guard`, `pilot`, `scan`, `area`, `water`, `energy`, `seek`, `mission`, `spool`,
 `replay` (syntetyczne nagranie z `simlog.c` odtwarzane `replay.c`)
 i kompilacja runnera `flora_ground`. Przykłady scenariuszy:
 
@@ -1705,7 +1721,7 @@ Moc WiFi w `hub/sdkconfig`,
 | `goto` | `"x y [th]"` / `stop` | jazda do punktu |
 | `turn` | `"th"` | obrót do kursu |
 | `scan` | - | skan palików |
-| `area` | `"xmin ymin xmax ymax"` / `-` | obszar roboczy |
+| `area` | `"xmin ymin xmax ymax"` / `-` | obszar roboczy ręczny; `-` = z palików |
 | `mission` | `seek` / `reset` / `stop` | szukanie słońca |
 | `water` | `reset` | zdjęcie zatrzasku podlewania |
 | `pump` | ms / `"ml N"` / `off` | pompka |

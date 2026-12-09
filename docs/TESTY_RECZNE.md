@@ -238,11 +238,22 @@ Podlewanie (`tele/water`), po `cmd/pump_cal`:
 
 Szukanie slonca (`tele/mission`), wymaga straznika, pilota, glowicy i czasu
 z sieci:
-- [ ] Najpierw sam pomiar: `mission_en 1` BEZ ustawionego obszaru (robot
-      wtedy nie ruszy, a `tele/mission` juz idzie). Zapisac `lux` i `contrast`
+- [ ] Najpierw sam pomiar: `mission_en 1` BEZ obszaru (robot wtedy nie
+      ruszy, a `tele/mission` juz idzie). UWAGA: obszar bierze sie tez z mapy
+      palikow, wiec przy wpisanych palikach zamiast tego ustawic
+      `s_hold_s 7200` i `s_dwell_s 43200` (samo szukanie nie ruszy przez
+      godziny). `area_src` w `config_seek` mowi, skad jest obszar. Zapisac `lux` i `contrast`
       w pelnym sloncu i w cieniu. Kontrast w sloncu ma byc wyraznie ponad
       0,25, w cieniu ponizej - inaczej poprawic `contrast_min`.
-- [ ] `cmd/area "xmin ymin xmax ymax"` wg mapy palikow, plac bez przeszkod.
+- [ ] Obszar: paliki w naroznikach wpisane `cmd/tag` daja go same
+      (`config_seek`: `area_src` = `tags`, `area` = prostokat na palikach);
+      `cmd/area "xmin ymin xmax ymax"` tylko, gdy trzeba go zawezic. Plac bez
+      przeszkod.
+- [ ] `cmd/goto` na punkt 300 mm od linii palikow: `ack/goto` z
+      `ESP_ERR_NOT_ALLOWED`, w logu `poza obszarem roboczym`; punkt 500 mm
+      od linii: robot jedzie. Klik na mapie w panelu tak samo. Po
+      `cmd/tag clear` i `cmd/area -` (`area_src` = `none`) goto znowu
+      jedzie wszedzie.
 - [ ] `cmd/mission seek`: robot jedzie do punktu po stronie przeciwnej do
       slonca, stoi 20 s, jedzie do kolejnych; konczy w najjasniejszym.
       Zaden cel nie lezy blizej niz 400 mm od granicy obszaru.

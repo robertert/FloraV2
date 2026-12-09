@@ -122,6 +122,13 @@ esp_err_t hub_nav_tag_cmd(const char *arg);
 
 int  hub_nav_tag_count(void);
 
+/** Polozenia palikow (do obszaru roboczego, hub_autocfg_area_eff).
+ *  @return liczba skopiowanych, najwyzej cap */
+int hub_nav_tag_points(float *x_mm, float *y_mm, int cap);
+
+/** Rosnie przy kazdej zmianie mapy palikow. */
+uint32_t hub_nav_tags_generation(void);
+
 /** Publikuje cala mape (po polaczeniu z brokerem). */
 void hub_nav_tags_publish(void);
 

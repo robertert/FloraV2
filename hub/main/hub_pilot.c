@@ -19,6 +19,7 @@
 #include "hub_params.h"
 #include "hub_pilot.h"
 #include "flora_motors.h"
+#include "flora_area.h"
 #include "flora_mqtt.h"
 #include "flora_scan.h"
 
@@ -103,9 +104,36 @@ static esp_err_t precheck(void)
     return ESP_OK;
 }
 
+/**
+ * Cel musi lezec w obszarze roboczym pomniejszonym o margines. Prostokat jest
+ * wypukly, wiec wystarczy sprawdzic cel: jazda od srodka do celu w srodku
+ * zostaje w srodku. Robot stojacy poza obszarem moze wrocic do niego.
+ * Bez obszaru (plansza w domu) cel nie jest sprawdzany.
+ */
+static esp_err_t area_check(float x_mm, float y_mm)
+{
+    hub_area_t a;
+    const hub_area_src_t src = hub_autocfg_area_eff(&a);
+    if (src == HUB_AREA_NONE) {
+        return ESP_OK;
+    }
+    const flora_area_t fa = { a.xmin, a.ymin, a.xmax, a.ymax };
+    if (!flora_area_allows(&fa, HUB_AREA_MARGIN_MM, x_mm, y_mm)) {
+        ESP_LOGW(TAG, "cel (%.0f, %.0f) mm poza obszarem roboczym (%s: x %.0f..%.0f, "
+                      "y %.0f..%.0f, margines %.0f) - odrzucony",
+                 x_mm, y_mm, hub_autocfg_area_src_name(src), a.xmin, a.xmax, a.ymin, a.ymax,
+                 HUB_AREA_MARGIN_MM);
+        return ESP_ERR_NOT_ALLOWED;
+    }
+    return ESP_OK;
+}
+
 esp_err_t hub_pilot_goto(float x_mm, float y_mm)
 {
     esp_err_t err = precheck();
+    if (err == ESP_OK) {
+        err = area_check(x_mm, y_mm);
+    }
     if (err != ESP_OK) {
         return err;
     }
@@ -125,6 +153,9 @@ esp_err_t hub_pilot_goto(float x_mm, float y_mm)
 esp_err_t hub_pilot_goto_pose(float x_mm, float y_mm, float th_deg)
 {
     esp_err_t err = precheck();
+    if (err == ESP_OK) {
+        err = area_check(x_mm, y_mm);
+    }
     if (err != ESP_OK) {
         return err;
     }
@@ -273,11 +304,14 @@ static void publish(const flora_pilot_out_t *o, const hub_nav_pose_t *pose)
     if (!flora_mqtt_is_connected()) {
         return;
     }
+    hub_area_t a;
+    const char *area_src = hub_autocfg_area_src_name(hub_autocfg_area_eff(&a));
     flora_mqtt_publish_fmt("tele/pilot", 0, false,
                            "{\"state\":\"%s\",\"fail\":\"%s\",\"dist_mm\":%.0f,\"err_deg\":%.1f,"
-                           "\"v_l\":%.0f,\"v_r\":%.0f,\"x_mm\":%.0f,\"y_mm\":%.0f,\"th_deg\":%.1f}",
+                           "\"v_l\":%.0f,\"v_r\":%.0f,\"x_mm\":%.0f,\"y_mm\":%.0f,\"th_deg\":%.1f,"
+                           "\"area_src\":\"%s\"}",
                            state_name(o->state), fail_name(o->fail), o->dist_mm, o->err_deg,
-                           o->v_l, o->v_r, pose->x_mm, pose->y_mm, pose->th_deg);
+                           o->v_l, o->v_r, pose->x_mm, pose->y_mm, pose->th_deg, area_src);
 }
 
 static void pilot_task(void *arg)

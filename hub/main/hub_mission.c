@@ -29,6 +29,7 @@ static const char *TAG = "misja";
 
 static flora_mission_t s_mission;
 static uint32_t        s_gen;
+static uint32_t        s_tags_gen;   /* mapa palikow wyznacza obszar */
 static bool            s_started;
 static volatile bool   s_water_ok = true, s_may_sleep = true;
 static volatile int64_t s_manual_us;
@@ -72,8 +73,9 @@ static void load_seek_cfg(flora_seek_cfg_t *c)
 {
     *c = (flora_seek_cfg_t)FLORA_SEEK_DEFAULT_CFG();
     hub_area_t a;
-    hub_autocfg_area(&a);
+    hub_autocfg_area_eff(&a);   /* reczny albo z palikow - ten sam, ktorego pilnuje pilot */
     c->area_valid   = a.valid;
+    c->margin_mm    = HUB_AREA_MARGIN_MM;
     c->xmin = a.xmin;  c->ymin = a.ymin;
     c->xmax = a.xmax;  c->ymax = a.ymax;
     c->probe_len_mm = hub_autocfg_get(HUB_AC_S_LEN_MM);
@@ -149,8 +151,9 @@ void hub_mission_tick(void)
     const int64_t now_us = esp_timer_get_time();
     const uint32_t now_s = (uint32_t)(now_us / 1000000);
 
-    if (s_gen != hub_autocfg_generation()) {
+    if (s_gen != hub_autocfg_generation() || s_tags_gen != hub_nav_tags_generation()) {
         s_gen = hub_autocfg_generation();
+        s_tags_gen = hub_nav_tags_generation();
         flora_seek_cfg_t sc;
         load_seek_cfg(&sc);
         flora_mission_set_seek_cfg(&s_mission, &sc);
@@ -272,6 +275,7 @@ esp_err_t hub_mission_start(void)
     load_seek_cfg(&sc);
     flora_mission_init(&s_mission, &cfg, &sc);
     s_gen = hub_autocfg_generation();
+    s_tags_gen = hub_nav_tags_generation();
     s_started = true;
     return ESP_OK;
 }

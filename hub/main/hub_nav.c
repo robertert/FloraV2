@@ -27,6 +27,7 @@
 
 #include "hub_links.h"
 #include "hub_nav.h"
+#include "hub_autocfg.h"
 #include "hub_params.h"
 #include "hub_rec.h"
 #include "flora_board.h"
@@ -533,6 +534,30 @@ int hub_nav_tag_count(void)
     return s_n.core.n_tags;
 }
 
+static volatile uint32_t s_tags_gen;
+
+uint32_t hub_nav_tags_generation(void)
+{
+    return s_tags_gen;
+}
+
+int hub_nav_tag_points(float *x_mm, float *y_mm, int cap)
+{
+    if (!s_n.ready) {
+        return 0;
+    }
+    flora_navcore_tag_t copy[HUB_NAV_MAX_TAGS];
+    int n = tags_copy(copy);
+    if (n > cap) {
+        n = cap;
+    }
+    for (int i = 0; i < n; i++) {
+        x_mm[i] = copy[i].x_mm;
+        y_mm[i] = copy[i].y_mm;
+    }
+    return n;
+}
+
 esp_err_t hub_nav_tag_cmd(const char *arg)
 {
     ESP_RETURN_ON_FALSE(s_n.ready, ESP_ERR_INVALID_STATE, TAG, "filtr nie dziala");
@@ -547,7 +572,9 @@ esp_err_t hub_nav_tag_cmd(const char *arg)
         esp_err_t err = tags_save();
         xSemaphoreGive(s_n.lock);
         for (int i = 0; i < n; i++) tag_publish_one(NULL, old[i].id);
+        s_tags_gen = s_tags_gen + 1;
         hub_params_publish();
+        hub_autocfg_publish();   /* obszar z palikow w config_seek */
         hub_nav_rec_tags();
         return err;
     }
@@ -599,7 +626,9 @@ esp_err_t hub_nav_tag_cmd(const char *arg)
             ESP_LOGI(TAG, "palik %lu w (%.0f, %.0f) mm", id, x, y);
         }
         tag_publish_one(del ? NULL : &saved, (uint16_t)id);
+        s_tags_gen = s_tags_gen + 1;
         hub_params_publish();   /* liczba palikow w config_nav */
+        hub_autocfg_publish();  /* obszar z palikow w config_seek */
         hub_nav_rec_tags();
     }
     return err;

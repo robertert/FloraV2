@@ -14,6 +14,8 @@
 #include "esp_log.h"
 
 #include "hub_autocfg.h"
+#include "hub_nav.h"
+#include "flora_area.h"
 #include "flora_board.h"
 #include "flora_mqtt.h"
 #include "flora_store.h"
@@ -250,6 +252,34 @@ esp_err_t hub_autocfg_area_cmd(const char *arg)
     return err;
 }
 
+hub_area_src_t hub_autocfg_area_eff(hub_area_t *out)
+{
+    const hub_area_t m = s_area;
+    if (m.valid) {
+        *out = m;
+        return HUB_AREA_MANUAL;
+    }
+    float x[HUB_NAV_MAX_TAGS], y[HUB_NAV_MAX_TAGS];
+    int n = hub_nav_tag_points(x, y, HUB_NAV_MAX_TAGS);
+    flora_area_t a;
+    if (flora_area_from_points(x, y, n, &a)) {
+        *out = (hub_area_t){ .valid = true, .xmin = a.xmin, .ymin = a.ymin,
+                             .xmax = a.xmax, .ymax = a.ymax };
+        return HUB_AREA_TAGS;
+    }
+    *out = (hub_area_t){ 0 };
+    return HUB_AREA_NONE;
+}
+
+const char *hub_autocfg_area_src_name(hub_area_src_t src)
+{
+    switch (src) {
+    case HUB_AREA_TAGS:   return "tags";
+    case HUB_AREA_MANUAL: return "manual";
+    default:              return "none";
+    }
+}
+
 void hub_autocfg_publish(void)
 {
     if (!flora_mqtt_is_connected()) {
@@ -269,12 +299,18 @@ void hub_autocfg_publish(void)
             first = false;
         }
         if (g == G_SEEK && n < (int)sizeof buf) {
-            const hub_area_t a = s_area;
+            /* Obszar, ktory obowiazuje (panel rysuje go na mapie), i skad jest. */
+            hub_area_t a;
+            const hub_area_src_t src = hub_autocfg_area_eff(&a);
             if (a.valid) {
                 n += snprintf(buf + n, sizeof buf - n, ",\"area\":[%.0f,%.0f,%.0f,%.0f]",
                               a.xmin, a.ymin, a.xmax, a.ymax);
             } else {
                 n += snprintf(buf + n, sizeof buf - n, ",\"area\":null");
+            }
+            if (n < (int)sizeof buf) {
+                n += snprintf(buf + n, sizeof buf - n, ",\"area_src\":\"%s\"",
+                              hub_autocfg_area_src_name(src));
             }
         }
         if (n >= (int)sizeof buf - 1) {
