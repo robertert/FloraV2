@@ -147,7 +147,7 @@ static void test_current_guard(void)
         flora_motors_clear_stall();
     }
 
-    s_fake_current = 5.0f;            /* znacznie ponad progiem 2,5 A */
+    s_fake_current = 5.0f;            /* znacznie ponad progiem 3 A */
     int64_t t0 = esp_timer_get_time();
     flora_motors_set(20.0f, 20.0f);
 

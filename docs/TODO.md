@@ -160,7 +160,7 @@ docelowym robocie, na baterii:
 ## Straznicy napedu i bezpieczenstwa
 
 Stan obecny (`flora_motors`): utyk z bezruchu (moc >= 15%, < 5 impulsow
-przez 400 ms) i z nadpradu (> 2,5 A szyny przez 300 ms), zatrzask do
+przez 400 ms) i z nadpradu (> 3 A szyny przez 300 ms), zatrzask do
 `cmd/stall_clear`. Lapie tylko twarda blokade kola.
 
 Punkty 1-4 ponizej oraz "jedno waskie gardlo" sa w kodzie (`flora_guard`,

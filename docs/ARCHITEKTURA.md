@@ -56,8 +56,9 @@ trawniku za słońcem, mierzy warunki środowiskowe i podlewa roślinę.
 **Założenia niefunkcjonalne, które ukształtowały architekturę:**
 
 - **bezpieczeństwo przede wszystkim** - każda funkcja autonomiczna ma osobny
-  przełącznik i domyślnie jest wyłączona; wszystkie żądania mocy do silników
-  przechodzą przez jedno wąskie gardło ze strażnikiem,
+  przełącznik, dzięki czemu można ją uruchamiać i sprawdzać na sprzęcie
+  pojedynczo; wszystkie żądania mocy do silników przechodzą przez jedno
+  wąskie gardło ze strażnikiem,
 - **weryfikowalność na komputerze** - cała logika (filtry, kalibracje,
   regulatory, decyzje autonomii, wizja) to czysty C bez zależności od
   ESP-IDF, testowany na hoście i w CI,
@@ -312,7 +313,7 @@ build + flash + monitor).
 |  flora_nav (EKF, navcore, słońce)   flora_heading (HKF, mag)|
 |  flora_guard  flora_pilot  flora_seek  flora_mission        |
 |  flora_water  flora_energy  flora_pid  flora_ground         |
-|  flora_link_frame (parser ramek)                            |
+|  flora_spool (dziennik telemetrii offline)                  |
 +-------------------------------------------------------------+
 | STEROWNIKI I INFRASTRUKTURA (ESP-IDF)                       |
 |  flora_motors flora_encoders flora_pump flora_sonar ...     |
@@ -361,7 +362,7 @@ Ten sam plik `.c` kompiluje się `gcc` na komputerze i `xtensa-gcc` na ESP.
 |---|---|
 | `flora_msgs` | kontrakt wiadomości UART (struktury, typy, rozmiary) |
 | `flora_link` | transport ramek po UART: zadanie odbiorcze, ACK i ponawianie, wykrywanie życia, przekaźnik, liczniki |
-| `flora_link_frame` | ramkowanie i parser (czysty C, test hostowy) |
+| `flora_link_frame` | ramkowanie i parser; prawie czysty C, z ESP-IDF bierze tylko CRC z ROM (`esp_rom_crc.h`) |
 | `flora_wifi` | stacja WiFi z ponawianiem wykładniczym z sufitem i losowym rozrzutem |
 | `flora_mqtt` | klient ESP-MQTT, prefiks tematów, testament |
 | `flora_net` | łańcuch prób brokerów: NVS -> serwer z firmware -> broker lokalny |
@@ -579,7 +580,9 @@ D  = -kd * d(v_pom)/dt, filtrowane         z pomiaru, nie z uchybu
 - D z pomiaru: skok wartości zadanej nie daje "kopnięcia",
 - całka przechowywana już pomnożona przez `ki`: zmiana `ki` w trakcie
   strojenia przez MQTT nie powoduje skoku wyjścia,
-- anti-windup warunkowy: przy nasyceniu całka stoi,
+- anti-windup warunkowy: całka stoi tylko wtedy, gdy wyjście jest nasycone
+  i znak uchybu pogłębiałby nasycenie; po zmianie znaku uchybu całkowanie
+  rusza od razu, także przy nasyconym wyjściu,
 - rampa zadanej (`pid_acc`, mm/s^2) i sufit prędkości (`pid_vmax`).
 
 **Nastawy z testów (22.11.2026, plansza):** `kp 0,15`, `ki 0,4`, `kd 0`,
@@ -589,7 +592,7 @@ oba koła 152-153 mm/s po ok. 1 s, przeregulowanie 3-7%, jazda 13,5 i 50 mm/s
 trzymana +-1 mm/s.
 
 **Strażnik utyku** (`flora_motors`, poziom sterownika): utyk z bezruchu
-(moc >= 15%, < 5 impulsów przez 400 ms) i z nadprądu (> 2,5 A szyny przez
+(moc >= 15%, < 5 impulsów przez 400 ms) i z nadprądu (> 3 A szyny przez
 300 ms) zatrzaskuje napęd do `cmd/stall_clear`.
 
 **Dead-man:** ręczna jazda z panelu staje sama po 1,5 s bez odświeżenia
@@ -954,7 +957,9 @@ niepewność rośnie z czasem - do porównania, ile wnosi odometria.
 
 **Ocena odometrii żyroskopem** (`observe_gyro`): nie poprawia theta, ale gdy
 suma (obrót kół - obrót żyroskopu) od ostatniego przyjętego kursu wyjdzie
-poza martwą strefę (0,035 rad), P theta rośnie o jej kwadrat. Błąd
+poza martwą strefę (0,035 rad), P theta rośnie o kwadrat nadwyżki ponad
+tę strefę (dokładany przyrostowo, więc łącznie od ostatniego kursu
+dodane jest dokładnie nadwyżka^2, a nie suma po krokach). Błąd
 systematyczny dostaje realną niepewność i najbliższy pomiar kursu
 przechodzi bramkę od razu.
 
@@ -1097,9 +1102,13 @@ przejeździe. `--end "x y"` liczy błąd zamknięcia każdego wariantu,
 
 ### 10.1 Zasady
 
-- **wszystko domyślnie wyłączone** - każda funkcja ma przełącznik w NVS
-  (`guard_en`, `pilot_en`, `water_en`, `mission_en`, `sleep_en`,
-  `mdd_key_en`); przy wszystkich na 0 robot zachowuje się jak bez nich,
+- **docelowo wszystkie funkcje są włączone** - robot ma działać sam, bez
+  udziału człowieka,
+- **na etapie testów są wyłączone** i włączane pojedynczo - każda funkcja ma
+  przełącznik w NVS (`guard_en`, `pilot_en`, `water_en`, `mission_en`,
+  `sleep_en`, `mdd_key_en`); przy wszystkich na 0 robot zachowuje się jak
+  bez nich, więc każdą funkcję można sprawdzić osobno, zanim zacznie
+  współpracować z pozostałymi,
 - włączane pojedynczo przez `cmd/config/<klucz>`, bez flashowania,
   działają od razu, stan na `config_auto`,
 - logika w czystym C z testem hostowym, na robocie tylko klej (`hub_*`),
@@ -1608,7 +1617,7 @@ Warstwy, od najniższej:
 | sterownik pompki | każda dawka ucinana sprzętowym timerem, sufit czasu, praca na sucho, limit dobowy |
 | pętla napędu | jedno wąskie gardło (`hub_drive`), termin ważności zadanej (dead-man 1,5 s ręcznie, 300 ms pilot) |
 | strażnik | weto kierunkowe (kamera, sonary), przechył, napięcie, świeżość danych; zawieszony strażnik = stop; "nie wiem" = zajęte |
-| autonomia | wszystko domyślnie wyłączone, każda funkcja osobno, zatrzaski awarii (`FAULT`) zdejmowane ręcznie |
+| autonomia | osobny przełącznik każdej funkcji (wdrażanie i testy pojedynczo, docelowo wszystkie włączone), zatrzaski awarii (`FAULT`) zdejmowane ręcznie |
 | polityka energii | tryby SAVE/SURVIVAL odbierają jazdę i podlewanie przed odcięciem przez BMS |
 | OTA | blokada przy jadącym napędzie i pracującej pompce, SHA-256, próba z automatycznym powrotem |
 | sieć | TLS, hasła tylko w NVS, ACL brokera, osobne konta (robot, panel, telegraf), wdrożenie przez wymuszoną komendę SSH |
@@ -1640,7 +1649,7 @@ Warstwy, od najniższej:
 | hasło brokera tylko w NVS | nie trafia do repo ani do binarek OTA |
 | OTA z potwierdzeniem po połączeniu | jedyna wersja nienaprawialna zdalnie to ta, która nie umie się połączyć |
 | radio i podgląd kamery wyłączone w pracy | energia, tempo wizji, ciepło modułu |
-| autonomia domyślnie wyłączona | bezpieczne wdrażanie krok po kroku na sprzęcie |
+| osobny przełącznik każdej funkcji autonomicznej | bezpieczne wdrażanie krok po kroku na sprzęcie; docelowo wszystkie włączone |
 
 ---
 
@@ -1654,7 +1663,8 @@ AprilTag i korekta pozycji, pilot (jazda do punktu), pomiar prądu,
 czujniki bryły, telemetria, panel, Grafana, OTA, nagrywanie i odtwarzanie,
 wykrywanie przeszkód (w sektorach, bez centymetrów).
 
-**Napisane i przetestowane tylko na komputerze, domyślnie wyłączone:**
+**Napisane i przetestowane na komputerze, na razie wyłączone do testów
+na sprzęcie (docelowo włączone):**
 strażnik (częściowo), podlewanie, szukanie słońca, sen i polityka energii,
 klucz MDD10A.
 

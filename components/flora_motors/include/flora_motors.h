@@ -168,17 +168,17 @@ typedef struct {
  * i na pokonanie tarcia spoczynkowego, a zablokowany silnik grzeje sie
  * przez niecala sekunde, czyli bez szkody.
  *
- * stall_current_a = 2,5 A wyprowadzone z pomiaru 27.10.2026: dwa silniki
- * bez obciazenia na 80% mocy biora 0,67 A. Na trawie i pod gore bedzie
- * wiecej, ale do 2,5 A jest spory zapas, a pojedynczy zablokowany silnik
- * przy uzwojeniu rzedu 4 omow siegnie okolo 3 A. Prog lezy miedzy tymi
- * wartosciami. Po pierwszych jazdach po trawie sprawdz realny pobor
- * i podnies, jesli bedzie blisko.
+ * stall_current_a = 3 A, zgodnie z rozdz. 4 pracy. Pomiar 27.10.2026: dwa
+ * silniki bez obciazenia na 80% mocy biora 0,67 A; na trawie i pod gore
+ * bedzie wiecej. Pojedynczy zablokowany silnik przy uzwojeniu rzedu 4 omow
+ * siegnie okolo 3 A, wiec sam nadprad moze go nie zlapac - zablokowane
+ * kolo lapie wtedy straznik bezruchu (enkoder stoi). Nadprad pokrywa
+ * przeciazenie obu silnikow naraz.
  *
  * current_grace_ms = 300 przepuszcza impuls rozruchowy, ktory jest krotki,
  * a lapie utyk trwaly.
  */
-#define FLORA_MOTORS_STALL_DEFAULT_CFG() { .check_ms = 50, .grace_ms = 400, .min_power = 15.0f, .min_counts = 5, .stall_current_a = 2.5f, .current_grace_ms = 300, }
+#define FLORA_MOTORS_STALL_DEFAULT_CFG() { .check_ms = 50, .grace_ms = 400, .min_power = 15.0f, .min_counts = 5, .stall_current_a = 3.0f, .current_grace_ms = 300, }
 
 esp_err_t flora_motors_stall_guard_enable(const flora_motors_stall_cfg_t *cfg);
 esp_err_t flora_motors_stall_guard_disable(void);
