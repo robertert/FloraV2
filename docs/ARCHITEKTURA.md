@@ -151,6 +151,18 @@ Podział jednostek wynika z fizyki i z ograniczeń zasobów:
 Role kamer zamieniono 21.11.2026: wcześniej głowica wykrywała przeszkody,
 a tagcam znaczniki. Algorytmy przeniesiono bez zmian.
 
+**Kamery pracują tylko w jeździe i przy ustalaniu pozycji** (`hub_cams`).
+Bryła uznaje je za potrzebne, gdy jest niezerowe żądanie ruchu kół (także
+odrzucone przez strażnika), pilot jest zajęty (dojazd, obrót, skan palików
+z postojami) albo enkodery pokazują ruch, i jeszcze 15 s po ostatnim z tych
+zdarzeń - tyle obejmuje postój po zatrzymaniu, z którego filtr bierze
+znaczniki. Poza tym obie kamery są deinicjalizowane (XCLK wyłączony): nie
+grzeją się i nie pobierają prądu. Pierwsza jazda po uśpieniu czeka ok. 1 s
+na kamerę przeszkód - w tym czasie strażnik (bit CAM) nie puszcza jazdy
+w przód, obrót i tył działają. Do kalibracji kamery na postoju:
+`cmd/cams <s>` (domyślnie 600 s), `cmd/cams auto` wraca do automatu.
+Stan: `head/cam` pola `active` (tagcam) i `want` (maska z bryły).
+
 ---
 
 ## 3. Sprzęt
@@ -482,7 +494,9 @@ Jeden plik nagłówkowy wspólny dla wszystkich jednostek. Zasady:
 `CALIBRATE_GYRO` (głowica nieruchoma), `SET_SUN_GAIN`, `CALIBRATE_MAG`
 (argument: czas zbierania 10-120 s), `CALIBRATE_LEVEL` (krok 0/1/2),
 `SET_STILL` (robot stoi wg enkoderów, dla ZUPT; wysyłane przy zmianie
-i co 1 s, nieważne po 2 s ciszy).
+i co 1 s, nieważne po 2 s ciszy), `SET_CAMERAS` (maska kamer, które mają
+pracować; przy zmianie i co 1 s, nieważna po 3 s ciszy; głowica przekazuje
+ją tagcamowi).
 
 **Znacznik czasu ATTITUDE** jest zdejmowany w chwili odczytu IMU, nie przy
 wysyłaniu - filtr na dole potrzebuje wiedzieć, kiedy próbka powstała. Po
@@ -834,9 +848,10 @@ wtedy stos sieciowy (obraz 398 kB zamiast 1034 kB).
 
 ### 8.1 Firmware
 
-`tagcam/main/main.c`: dwa zadania - `przeszkody` (4 Hz, priorytet 4, rdzeń 1)
-i `status` (CAM_STATUS co 500 ms, także gdy kamera nie wstała, bo to on
-utrzymuje łącze przy życiu). Po nawiązaniu łącza wysyła `HELLO`. Kamera
+`tagcam/main/main.c`: dwa zadania - `przeszkody` (4 Hz, priorytet 4, rdzeń 1,
+tylko gdy bryła chce kamery przeszkód - inaczej kamera jest
+deinicjalizowana) i `status` (CAM_STATUS co 500 ms, także gdy kamera nie
+wstała albo śpi, bo to on utrzymuje łącze przy życiu). Po nawiązaniu łącza wysyła `HELLO`. Kamera
 w RGB565 320x240, XCLK 10 MHz (przy niepowodzeniu próba z 20 MHz). Arena
 detektora w PSRAM.
 
@@ -1029,7 +1044,12 @@ przejeździe. To główne narzędzie oceny w pracy.
   widać w żyroskopie, przesuwa tylko `b` we wszystkich wariantach z kursem
   głowicy (przestawienie odniesienia, nie obrót robota),
 - **znaczniki tylko na postoju** (postój = < 1 mm drogi w oknie 0,5 s):
-  kamera ma 0,3-0,5 kl/s, w ruchu pomiar byłby opóźniony o kilka cm,
+  kamera ma 0,3-0,5 kl/s, w ruchu pomiar byłby opóźniony o kilka cm.
+  Liczy się chwila WYKONANIA klatki, nie odbioru: głowica podaje ją
+  w zegarze bryły (`FLORA_TAGS_TIME_SYNCED`), a filtr bierze tylko klatki
+  zrobione po uznaniu postoju. Klatka z obrotu, która dotarła na postoju,
+  jest odrzucana (`n_dets_moving`). Bez czasu klatki postój musi trwać
+  `tag_latency_s` (4 s),
 - słońce do EKF najwyżej raz na 5 s, po bramkach (9.5),
 - skok licznika enkodera > 100 mm w takcie - takt pomijany (`n_jumps`).
 
@@ -1081,7 +1101,7 @@ C / M,<id>,<x>,<y>                               mapa palików
 R,<x>,<y>,<th>                                   pose_reset
 A,<age_us>,<kurs_cdeg>,<tempo_cdps>,<flagi>,<sigma>,<q>      ATTITUDE
 S,<unix_s>,<azymut>,<lux N>,<lux E>,<lux S>,<lux W>,<valid>  słońce
-G,<n>[,<id>,<odl>,<azymut>,<q>]*n                znaczniki
+G,<wiek_us>,<n>[,<id>,<odl>,<azymut>,<q>]*n      znaczniki; wiek klatki względem E, -1 nieznany (wersja 1: bez wieku)
 E,<t_us>,<zliczenia L>,<zliczenia P>             enkodery, zamyka takt
 ```
 
@@ -1206,7 +1226,8 @@ Ręczne `cmd/drive` przerywa zadanie pilota. Zadana prędkość ma termin ważno
 
 **Skan palików** (`flora_scan`): znaczniki filtr bierze tylko na postoju,
 a kamera widzi ok. 57 st, więc robot obraca się w miejscu krokami
-(`p_scan_step`) z postojami (`p_scan_dwell`), pełne koło i powrót do kursu
+(`p_scan_step`) z postojami (`p_scan_dwell`, domyślnie 7 s: klatka musi
+powstać po zatrzymaniu, a detekcja trwa 2-3 s), pełne koło i powrót do kursu
 początkowego. Wyzwalany po każdym dojeździe (`p_scan_stop 1`) albo w trakcie
 jazdy, gdy niepewność pozycji przekroczy `p_scan_sigma` (kolejny najwcześniej
 po 1 m jazdy).
