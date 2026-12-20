@@ -11,3 +11,9 @@
 !tools/dashboard/
 # Lokalna konfiguracja brokera z laptopa - nie dla publicznego panelu.
 tools/dashboard/mosquitto.conf
+# Zrodla nowego panelu (budowane w obrazie caddy); zaleznosci i build
+# instaluje sie od nowa w obrazie.
+!ui/
+ui/**/node_modules
+ui/**/dist
+ui/tools/

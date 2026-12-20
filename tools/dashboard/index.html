@@ -135,11 +135,55 @@
   .sonar .bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
   .sonar .bar div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
   .sonar .stats { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ---- przelacznik widokow ---- */
+  .viewsw { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .viewsw button { border: none; border-radius: 0; padding: 4px 12px; background: none; color: var(--muted); }
+  .viewsw button.on { background: var(--accent); color: #fff; }
+  /* W widoku ogolnym zakladek nie ma - wszystko na jednej stronie. */
+  header.ovmode nav.tabs { display: none; }
+  header.ovmode { padding-bottom: 8px; }
+
+  /* ---- widok ogolny: kafelki, mapa, uwagi ---- */
+  .ovtab { display: grid; gap: 12px; }
+  .ovtop { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+          padding: 10px 12px; min-width: 0; transition: opacity .3s; }
+  .tile.stale { opacity: .45; }
+  .tile .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .tile .big { font-size: 26px; font-weight: bold; margin: 4px 0 2px; line-height: 1.15;
+               font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .tile .big small { font-size: 14px; font-weight: normal; color: var(--muted); }
+  .tile .sub { font-size: 12px; color: var(--muted); }
+  .tile.ok .big { color: var(--ok); }
+  .tile.warn .big { color: var(--warn); }
+  .tile.bad .big { color: var(--bad); }
+  .tbar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; margin: 6px 0 4px; }
+  .tbar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .sectors { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 14px; margin: 6px 0 4px; }
+  .sectors div { border-radius: 2px; background: var(--line); }
+  .hdgrow { display: flex; gap: 10px; align-items: center; }
+  .compass { width: 64px; height: 64px; flex: none; }
+  .ovmain { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }
+  @media (max-width: 1100px) { .ovmain { grid-template-columns: minmax(0, 1fr); } }
+  .ovtab .mapwrap { padding: 0; }
+  .ovtab #map { height: min(62vh, 680px); }
+  .ovtab .mapbar .adv { display: none; }
+  #ov-alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  #ov-alerts li { padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--muted);
+                  background: var(--bg); font-size: 13px; }
+  #ov-alerts li.bad { border-left-color: var(--bad); }
+  #ov-alerts li.warn { border-left-color: var(--warn); }
+  #ov-alerts li.ok { border-left-color: var(--ok); color: var(--ok); }
 </style>
 </head>
 <body>
 <header id="hdr">
   <h1>Flora debug <span id="srvver" class="ver" title="wersja serwera"></span></h1>
+  <div class="viewsw" id="viewsw">
+    <button data-view="ogolny" title="najwazniejsze na jednej stronie, z mapa">Ogolny</button>
+    <button data-view="szczegol" title="wszystkie dane w zakladkach">Szczegolowy</button>
+  </div>
   <!-- Prawdziwy formularz logowania z atrybutami autocomplete: bez niego
        menedzery hasel (Safari, Chrome, 1Password) nie rozpoznaja logowania
        i nie proponuja zapisu. -->
@@ -213,6 +257,59 @@
 </aside>
 
 <main>
+<!-- ================= WIDOK OGOLNY =================
+     Kafelki z najwazniejszymi rzeczami, mapa i lista uwag. Szczegoly
+     (liczniki, kalibracje, surowe pola) zostaja w widoku szczegolowym.
+     Kafelek blednie, gdy zaden z jego tematow (data-topics) nie plynie. -->
+<div class="tab ovtab" data-tab="ogolny" hidden>
+  <div class="ovtop">
+    <section class="tile" id="t-state" data-topics="tele/drive,tele/pilot,tele/mission">
+      <div class="lbl">Robot</div>
+      <div class="big" id="ov-state">-</div>
+      <div class="sub" id="ov-state-sub">&nbsp;</div></section>
+    <section class="tile" id="t-batt" data-topics="tele/power">
+      <div class="lbl">Bateria</div>
+      <div class="big" id="ov-batt">-</div>
+      <div class="sub" id="ov-batt-sub">&nbsp;</div></section>
+    <section class="tile" id="t-soil" data-topics="tele/soil">
+      <div class="lbl">Wilgotnosc gleby</div>
+      <div class="big" id="ov-soil">-</div>
+      <div class="tbar"><div id="ov-soil-bar"></div></div>
+      <div class="sub" id="ov-soil-sub">&nbsp;</div></section>
+    <section class="tile" id="t-water" data-topics="tele/water">
+      <div class="lbl">Woda</div>
+      <div class="big" id="ov-water">-</div>
+      <div class="sub" id="ov-water-sub">&nbsp;</div></section>
+    <section class="tile" id="t-wx" data-topics="head/weather">
+      <div class="lbl">Pogoda</div>
+      <div class="big" id="ov-wx">-</div>
+      <div class="sub" id="ov-wx-sub">&nbsp;</div></section>
+    <section class="tile" id="t-hdg" data-topics="head/attitude">
+      <div class="lbl">Kurs</div>
+      <div class="hdgrow">
+        <svg class="compass" viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="46" fill="none" stroke="#2a313a" stroke-width="3"/>
+          <text y="-30" text-anchor="middle" font-size="14" fill="#8a94a0">N</text>
+          <g id="ov-needle">
+            <polygon points="0,-38 7,0 -7,0" fill="#4c9aff"/>
+            <polygon points="0,38 7,0 -7,0" fill="#2f3742"/>
+          </g>
+        </svg>
+        <div class="big" id="ov-hdg">-</div>
+      </div>
+      <div class="sub" id="ov-hdg-sub">&nbsp;</div></section>
+    <section class="tile" id="t-obs" data-topics="tele/sonar,head/obstacles">
+      <div class="lbl">Przeszkody</div>
+      <div class="big" id="ov-obs">-</div>
+      <div class="sectors" id="ov-sectors" title="kamera glowicy, od lewej do prawej"></div>
+      <div class="sub" id="ov-obs-sub">&nbsp;</div></section>
+  </div>
+  <div class="ovmain">
+    <section class="card"><h2>Mapa</h2><div id="map-slot-ov"></div></section>
+    <section class="card"><h2>Uwagi</h2><ul id="ov-alerts"></ul></section>
+  </div>
+</div>
+
 <!-- ================= JAZDA ================= -->
 <div class="tab grid" data-tab="jazda">
   <section class="card" data-topic="tele/drive" data-kind="live"><h2>Naped <span class="age"></span></h2>
@@ -267,22 +364,29 @@
       Duza liczba to mediana z 5 pomiarow (0,5 s), "najblizej" to minimum z nich - tego uzyje straznik napedu.</p></section>
 </div>
 
-<!-- ================= BRYLA ================= -->
+<!-- ================= MAPA =================
+     Jedna mapa na oba widoki: showTab() przenosi #mapwrap miedzy
+     #map-slot-det a #map-slot-ov, wiec slad i widok sie nie gubia.
+     Klasa adv = tylko w widoku szczegolowym. -->
 <div class="tab" data-tab="mapa" hidden>
-  <div class="mapwrap">
+  <div id="map-slot-det">
+  <div class="mapwrap" id="mapwrap">
     <div class="mapbar">
-      <button id="map-home" title="kwadrat 10 x 10 m wokol (0, 0)">10 x 10 m</button>
+      <button id="map-home" class="adv" title="kwadrat 10 x 10 m wokol (0, 0)">10 x 10 m</button>
       <button id="map-fit" title="dopasuj widok do robota, palikow i obszaru">dopasuj</button>
       <button id="map-follow" title="widok jedzie za robotem">za robotem</button>
-      <button id="map-clear" title="czysci narysowane slady">wyczysc slad</button>
-      <button id="map-scan" title="cmd/scan: obrot krokami w miejscu, szuka palikow">skanuj</button>
+      <button id="map-clear" class="adv" title="czysci narysowane slady">wyczysc slad</button>
+      <button id="map-scan" class="adv" title="cmd/scan: obrot krokami w miejscu, szuka palikow">skanuj</button>
       <button id="map-goto" title="wlacz, potem kliknij na mapie: cmd/goto (wymaga pilot_en 1 i trybu pid)">jedz do punktu</button>
-      <span id="map-vars"></span>
+      <span id="map-vars" class="adv"></span>
     </div>
     <canvas id="map"></canvas>
     <div id="mapinfo"></div>
   </div>
+  </div>
 </div>
+
+<!-- ================= BRYLA ================= -->
 
 <div class="tab grid" data-tab="bryla" hidden>
   <div class="subhead">Czujniki i wykonawcze bryly <span class="muted">tele/* - mierzy i publikuje sama bryla</span></div>
@@ -677,6 +781,8 @@ function onMessage(topic, buf) {
 
   if (rel === "status") {
     setPill("robot", text === "online", "bryla: " + text);
+    ov.status = text;
+    ovRender();
     return;
   }
   if (rel === "headstatus") {
@@ -703,6 +809,7 @@ function onMessage(topic, buf) {
   try { data = JSON.parse(text); } catch (e) { return; }
   lastSeen[rel] = Date.now();
   mapMsg(rel, data);
+  ovMsg(rel, data);
 
   /* Ten sam temat moze miec karte w kilku zakladkach (np. orientacja
    * w Jezdzie i w Glowicy) - odswiezamy wszystkie. */
@@ -767,7 +874,9 @@ function statusStrip(rel, d) {
     setPillCls("mastpill", d.on ? "ok" : "warn", "maszt: " + (d.on ? "ON" : "OFF"));
   } else if (rel === "tele/power" && typeof d.v === "number") {
     setPillCls("pwrpill", "", d.v.toFixed(1) + " V  " + (d.a ?? 0).toFixed(2) + " A");
-  } else if (rel === "tele/water") {
+  } else if (rel === "tele/water" && "present" in d) {
+    /* Na tele/water publikuja dwa moduly: czujnik zbiornika (present)
+     * i podlewanie (state). Bez tego warunku pigulka skakala na "pusty". */
     setPill("waterpill", d.present === true, "zbiornik: " + (d.present ? "woda" : "pusty"));
   } else if (rel === "tele/drive") {
     const st = d.stall && d.stall !== "none";
@@ -915,26 +1024,49 @@ function updateAges() {
       el.className = "pill unk";
     }
   }
+  /* Kafelek widoku ogolnego blednie, gdy zaden z jego tematow nie plynie. */
+  for (const tile of document.querySelectorAll(".tile[data-topics]")) {
+    const fresh = tile.dataset.topics.split(",").some((tp) =>
+      lastSeen[tp] && (now - lastSeen[tp]) / 1000 <= liveLimit(tp));
+    tile.classList.toggle("stale", !fresh);
+  }
+  ovAlerts(warnTabs);
 }
 
-/* ---- zakladki: pamietane w przegladarce i w #adresie ---- */
+/* ---- widoki i zakladki: pamietane w przegladarce i w #adresie ----
+ * "ogolny" to osobny widok bez paska zakladek; pozostale nazwy to zakladki
+ * widoku szczegolowego. Ostatnia zakladka szczegolowa jest pamietana osobno,
+ * zeby przycisk "Szczegolowy" wracal tam, gdzie sie skonczylo. */
+const OV = "ogolny";
 const TABS = [...document.querySelectorAll("#tabs button")].map((b) => b.dataset.tab);
 function showTab(name) {
-  if (!TABS.includes(name)) { name = TABS[0]; }
+  if (name !== OV && !TABS.includes(name)) { name = OV; }
+  const ovOn = name === OV;
   for (const el of document.querySelectorAll(".tab")) { el.hidden = el.dataset.tab !== name; }
   for (const b of document.querySelectorAll("#tabs button")) {
     b.classList.toggle("on", b.dataset.tab === name);
   }
+  for (const b of document.querySelectorAll("#viewsw button")) {
+    b.classList.toggle("on", (b.dataset.view === OV) === ovOn);
+  }
+  $("hdr").classList.toggle("ovmode", ovOn);
   save("flora.tab", name);
-  if (name === "mapa") { mapResize(); }
+  if (!ovOn) { save("flora.dtab", name); }
+  /* Mapa jedzie tam, gdzie ja widac. */
+  const slot = $(ovOn ? "map-slot-ov" : "map-slot-det");
+  if ($("mapwrap").parentNode !== slot) { slot.append($("mapwrap")); }
+  if (ovOn || name === "mapa") { mapResize(); }
   if (location.hash.slice(1) !== name) { history.replaceState(null, "", "#" + name); }
   drawPlots();
 }
 for (const b of document.querySelectorAll("#tabs button")) {
   b.onclick = () => showTab(b.dataset.tab);
 }
+for (const b of document.querySelectorAll("#viewsw button")) {
+  b.onclick = () => showTab(b.dataset.view === OV ? OV : load("flora.dtab", TABS[0]));
+}
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
-showTab(location.hash.slice(1) || load("flora.tab", TABS[0]));
+/* showTab wolane nizej, po definicji mapy (mapResize). */
 
 /* Wysokosc naglowka zmienia sie z szerokoscia okna i schowanym logowaniem,
  * a od niej zalezy, gdzie przykleja sie kolumna sterowania. */
@@ -963,7 +1095,7 @@ const MAP_TRAIL = 3000;   /* punktow sladu na wariant */
 const mapS = {
   tags: {}, area: null, cam: { x: 295, y: 0, yaw: 0, dh: 0 }, seen: null, seenAt: 0,
   pose: {}, trail: {}, view: { cx: 0, cy: 0, ppm: 0.25 }, follow: false,
-  gotoMode: false, target: null, drag: null, dirty: true,
+  gotoMode: false, target: null, drag: null, dirty: true, homed: false,
 };
 for (const v of MAP_VARS) {
   const st = load("flora.map." + v.topic, null);   /* localStorage trzyma tekst */
@@ -1019,6 +1151,9 @@ function mapResize() {
   c.width = Math.max(1, Math.round(r.width * dpr));
   c.height = Math.max(1, Math.round(r.height * dpr));
   mapS.dirty = true;
+  /* Widok startowy dopiero przy pierwszym prawdziwym rozmiarze - schowana
+   * mapa ma 1 x 1 px i skala wyszlaby absurdalna. */
+  if (!mapS.homed && c.width > 10 && c.height > 10) { mapS.homed = true; mapHome(); }
 }
 
 /** Widok startowy: kwadrat MAP_SPAN_MM x MAP_SPAN_MM wokol (0, 0) mapy. */
@@ -1046,10 +1181,10 @@ function mapFit() {
 }
 
 function mapDraw() {
-  const tab = document.querySelector('.tab[data-tab="mapa"]');
-  if (!mapS.dirty || !tab || tab.hidden) { return; }
+  const c = $("map");
+  if (!mapS.dirty || c.offsetParent === null) { return; }   /* schowana w obu widokach */
   mapS.dirty = false;
-  const c = $("map"), g = c.getContext("2d"), v = mapS.view;
+  const g = c.getContext("2d"), v = mapS.view;
   const dpr = window.devicePixelRatio || 1;
   const css = getComputedStyle(document.documentElement);
   const col = (n) => css.getPropertyValue(n).trim();
@@ -1225,10 +1360,223 @@ function mapDraw() {
     mapS.dirty = true;
   }, { passive: false });
   new ResizeObserver(mapResize).observe(c);
-  mapResize();
-  setTimeout(mapHome, 50);
   (function loop() { mapDraw(); requestAnimationFrame(loop); })();
 })();
+
+showTab(location.hash.slice(1) || load("flora.tab", OV));
+
+/* ================= WIDOK OGOLNY =================
+ * Te same tematy co karty, ale przetlumaczone na zwykly jezyk. Stany
+ * z hub_pilot.c, hub_mission.c, hub_water.c i hub_power.c; nieznana nazwa
+ * pokazuje sie surowo, zeby nowy stan w firmware nie znikal. */
+const ov = {};   /* temat -> ostatnie dane; tele/water sklejany z dwoch zrodel */
+const OV_TOPICS = new Set([
+  "tele/power", "tele/energy", "tele/soil", "tele/water", "tele/mission", "tele/pilot",
+  "tele/drive", "tele/safety", "tele/sonar", "head/obstacles", "head/weather",
+  "head/attitude", "head/mag", "head/link", "tele/mast",
+]);
+const PILOT_PL = { turn: "obraca sie do celu", drive: "jedzie do celu", final: "dojezdza do celu",
+                   done: "dojechal", failed: "nie dojechal", idle: "czeka" };
+const PFAIL_PL = { no_progress: "brak postepu", timeout: "za dlugo", cancelled: "przerwane",
+                   blocked: "przeszkoda" };
+const MISSION_PL = { idle: "czeka", dwell: "stoi na miejscu", seek_move: "szuka miejsca",
+                     seek_measure: "mierzy swiatlo", water: "podlewa", low_batt: "slaba bateria",
+                     hold: "wstrzymany", fault: "awaria misji" };
+const MFAULT_PL = { stall: "utyk kola", blocked: "przeszkoda" };
+const WATER_PL = { ok: "gleba wilgotna", dry: "sucho", dosing: "podlewa", soak: "woda wsiaka",
+                   no_water: "brak wody", limit: "limit dzienny", no_sensor: "brak czujnika gleby",
+                   fault: "awaria", off: "wylaczone", no_cal: "gleba bez kalibracji" };
+const ENERGY_PL = { normal: "normalny", save: "oszczedny", survival: "przetrwanie" };
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+function ovMsg(rel, d) {
+  if (!OV_TOPICS.has(rel)) { return; }
+  ov[rel] = rel === "tele/water" ? Object.assign(ov[rel] || {}, d) : d;
+  ovRender();
+}
+
+const isNum = (v) => typeof v === "number" && isFinite(v);
+const distTxt = (mm) => mm < 1000 ? (mm / 10).toFixed(0) + " cm" : (mm / 1000).toFixed(1) + " m";
+const joinSub = (...parts) => parts.filter(Boolean).join("  |  ") || " ";
+
+function ovBig(id, val, unit) {
+  const el = $(id);
+  el.replaceChildren(document.createTextNode(val));
+  if (unit) {
+    const s = document.createElement("small");
+    s.textContent = " " + unit;
+    el.append(s);
+  }
+}
+function ovCls(id, cls) {
+  const el = $(id);
+  el.classList.remove("ok", "warn", "bad");
+  if (cls) { el.classList.add(cls); }
+}
+
+function ovRender() {
+  /* --- co robi robot --- */
+  const pi = ov["tele/pilot"], mi = ov["tele/mission"], dr = ov["tele/drive"];
+  let st = "czeka", note = "", cls = "";
+  if (pi && ["turn", "drive", "final"].includes(pi.state)) {
+    st = PILOT_PL[pi.state];
+    if (isNum(pi.dist_mm)) { note = "zostalo " + distTxt(pi.dist_mm); }
+    if (pi.detour) { note = joinSub(note, "objezdza przeszkode"); }
+  } else if (mi && mi.state && mi.state !== "idle") {
+    st = MISSION_PL[mi.state] || mi.state;
+    cls = mi.state === "fault" ? "bad" : mi.state === "low_batt" ? "warn" : "";
+    if (mi.fault && mi.fault !== "none") { note = "powod: " + (MFAULT_PL[mi.fault] || mi.fault); }
+  } else if (dr && (Math.abs(dr.v_l_mm_s) > 5 || Math.abs(dr.v_r_mm_s) > 5)) {
+    st = "jedzie recznie";
+  }
+  if (pi && pi.state === "failed") {
+    note = joinSub(note, "ostatni cel: " + (PFAIL_PL[pi.fail] || pi.fail));
+  }
+  if (dr && dr.stall && dr.stall !== "none") { st = "utyk kola"; cls = "bad"; }
+  if (ov.status && ov.status !== "online") { st = "offline"; cls = "bad"; }
+  let speed = "";
+  if (dr && isNum(dr.v_l_mm_s)) {
+    speed = (Math.abs(dr.v_l_mm_s + dr.v_r_mm_s) / 2000).toFixed(2) + " m/s";
+  }
+  ovBig("ov-state", st);
+  ovCls("t-state", cls);
+  $("ov-state-sub").textContent = joinSub(note, speed);
+
+  /* --- bateria --- */
+  const pw = ov["tele/power"], en = ov["tele/energy"];
+  if (pw && isNum(pw.v)) {
+    ovBig("ov-batt", pw.v.toFixed(1), "V");
+    const mode = en && en.mode ? "tryb " + (ENERGY_PL[en.mode] || en.mode) : "";
+    $("ov-batt-sub").textContent = joinSub(
+      (isNum(pw.a) ? pw.a.toFixed(2) + " A" : "") + (isNum(pw.w) ? ", " + pw.w.toFixed(0) + " W" : ""), mode);
+    ovCls("t-batt", en && en.mode === "survival" ? "bad" : en && en.mode === "save" ? "warn" : "");
+  }
+
+  /* --- gleba --- */
+  const so = ov["tele/soil"];
+  if (so) {
+    if (isNum(so.pct)) {
+      ovBig("ov-soil", so.pct.toFixed(0), "%");
+      $("ov-soil-bar").style.width = Math.max(0, Math.min(100, so.pct)) + "%";
+      $("ov-soil-sub").textContent = " ";
+    } else {
+      ovBig("ov-soil", "-");
+      $("ov-soil-bar").style.width = "0";
+      $("ov-soil-sub").textContent = "brak kalibracji (" + so.mv + " mV)";
+    }
+  }
+
+  /* --- woda: zbiornik + podlewanie --- */
+  const w = ov["tele/water"];
+  if (w) {
+    if (w.present === true) { ovBig("ov-water", "jest"); ovCls("t-water", "ok"); }
+    else if (w.present === false) { ovBig("ov-water", "zbiornik pusty"); ovCls("t-water", "bad"); }
+    const parts = [];
+    if (w.state) { parts.push("podlewanie: " + (WATER_PL[w.state] || w.state)); }
+    if (isNum(w.day_ml) && w.day_ml > 0) { parts.push("dzis " + w.day_ml.toFixed(0) + " ml"); }
+    $("ov-water-sub").textContent = joinSub(...parts);
+  }
+
+  /* --- pogoda (BME280 w glowicy) --- */
+  const wx = ov["head/weather"];
+  if (wx && isNum(wx.t_c)) {
+    ovBig("ov-wx", wx.t_c.toFixed(1), "°C");
+    $("ov-wx-sub").textContent = joinSub(
+      isNum(wx.rh_pct) ? "wilgotnosc " + wx.rh_pct.toFixed(0) + "%" : "",
+      isNum(wx.p_hpa) ? wx.p_hpa.toFixed(0) + " hPa" : "");
+  }
+
+  /* --- kurs --- */
+  const at = ov["head/attitude"], mg = ov["head/mag"];
+  if (at && isNum(at.hdg_deg)) {
+    const h = ((at.hdg_deg % 360) + 360) % 360;
+    ovBig("ov-hdg", h.toFixed(0) + "°", COMPASS[Math.round(h / 45) % 8]);
+    $("ov-needle").setAttribute("transform", "rotate(" + h.toFixed(1) + ")");
+    const tilt = isNum(at.pitch_deg)
+      ? "pochylenie " + at.pitch_deg.toFixed(0) + "°, przechyl " + at.roll_deg.toFixed(0) + "°" : "";
+    const magNote = mg && mg.mag_cal_ok === false ? "kurs wzgledny (kompas bez kalibracji)"
+      : mg && mg.mag_disturbed ? "kompas zaklocony" : "";
+    $("ov-hdg-sub").textContent = joinSub(tilt, magNote);
+    ovCls("t-hdg", magNote ? "warn" : "");
+  }
+
+  /* --- przeszkody: dalmierze + sektory kamery --- */
+  const sn = ov["tele/sonar"], ob = ov["head/obstacles"], sf = ov["tele/safety"];
+  let near = null, src = "";
+  if (sn) {
+    for (const k of ["a", "b", "c"]) {
+      const v = isNum(sn["near_" + k]) ? sn["near_" + k] : sn["mm_" + k];
+      if (isNum(v) && (near === null || v < near)) { near = v; src = "dalmierz " + k.toUpperCase(); }
+    }
+  }
+  const secEl = $("ov-sectors");
+  if (ob && Array.isArray(ob.cm)) {
+    if (secEl.childElementCount !== ob.cm.length) {
+      secEl.replaceChildren(...ob.cm.map(() => document.createElement("div")));
+    }
+    ob.cm.forEach((cm, i) => {
+      /* 0 = nie wiem, 254 = czysto, 1..253 = cm (flora_msgs.h) */
+      const known = cm > 0 && cm < 254;
+      secEl.children[i].style.background = !ob.valid || cm === 0 ? "" :
+        cm === 254 ? "rgba(63, 185, 80, .35)" :
+        cm < 50 ? "var(--bad)" : cm < 150 ? "var(--warn)" : "var(--accent)";
+      if (ob.valid && known && (near === null || cm * 10 < near)) { near = cm * 10; src = "kamera"; }
+    });
+  }
+  if (near !== null) {
+    ovBig("ov-obs", distTxt(near));
+    ovCls("t-obs", near < 300 ? "bad" : near < 700 ? "warn" : "");
+  } else if (sn || ob) {
+    ovBig("ov-obs", "czysto");
+    ovCls("t-obs", "ok");
+  }
+  const blocked = sf && sf.en && sf.fwd === false ? "jazda do przodu zablokowana" : "";
+  $("ov-obs-sub").textContent = joinSub(near !== null ? "najblizej: " + src : "", blocked);
+}
+
+/* Lista uwag: co wymaga reakcji, od najwazniejszego. Wolana z updateAges. */
+let ovAlertsKey = "";
+function ovAlerts(warnTabs) {
+  const out = [];
+  const add = (cls, t) => out.push([cls, t]);
+  if (!client || !client.connected) { add("bad", "brak polaczenia z brokerem"); }
+  else if (ov.status && ov.status !== "online") { add("bad", "bryla offline"); }
+  const dr = ov["tele/drive"];
+  if (dr && dr.stall && dr.stall !== "none") { add("bad", "utyk kola (" + dr.stall + "): kasuj utyk w sterowaniu"); }
+  const w = ov["tele/water"];
+  if (w && w.present === false) { add("bad", "zbiornik pusty"); }
+  if (w && w.fault && w.fault !== "none") { add("bad", "podlewanie: awaria (" + w.fault + ")"); }
+  const ln = ov["head/link"];
+  if (ln && ln.up === false) { add("bad", "zerwane lacze UART z glowica"); }
+  const mi = ov["tele/mission"];
+  if (mi && mi.state === "fault") { add("bad", "awaria misji: " + (MFAULT_PL[mi.fault] || mi.fault)); }
+  const en = ov["tele/energy"];
+  if (en && en.mode === "survival") { add("bad", "bateria: tryb przetrwania"); }
+  else if (en && en.mode === "save") { add("warn", "bateria: tryb oszczedny"); }
+  const ms = ov["tele/mast"];
+  if (ms && ms.on === false) { add("warn", "maszt wylaczony, glowica bez zasilania"); }
+  const sf = ov["tele/safety"];
+  if (sf && sf.en && sf.fwd === false) { add("warn", "straznik blokuje jazde do przodu"); }
+  const pi = ov["tele/pilot"];
+  if (pi && pi.state === "failed") { add("warn", "nie dojechal do celu: " + (PFAIL_PL[pi.fail] || pi.fail)); }
+  const mg = ov["head/mag"];
+  if (mg && mg.mag_cal_ok === false) { add("warn", "magnetometr bez kalibracji (Szczegolowy > Kalibracje)"); }
+  else if (mg && mg.mag_disturbed) { add("warn", "kompas zaklocony, metal w poblizu?"); }
+  if (warnTabs.size) {
+    add("warn", "przestaly plynac dane w zakladkach: " + [...warnTabs].join(", "));
+  }
+  if (!out.length) { add("ok", "wszystko w porzadku"); }
+
+  const key = JSON.stringify(out);
+  if (key === ovAlertsKey) { return; }   /* bez przebudowy co 250 ms */
+  ovAlertsKey = key;
+  $("ov-alerts").replaceChildren(...out.map(([c, t]) => {
+    const li = document.createElement("li");
+    li.className = c;
+    li.textContent = t;
+    return li;
+  }));
+}
 
 setInterval(() => { drawPlots(); updateAges(); }, 250);
 

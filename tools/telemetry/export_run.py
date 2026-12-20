@@ -29,6 +29,9 @@ DEFAULT_MEASUREMENTS = [
     "pose_gyro_tags",
     # pomiary
     "tags", "attitude", "mag", "drive", "pid", "pilot", "power", "sonar",
+    # funkcje autonomiczne, zasilanie, srodowisko (rozdzial 6)
+    "safety", "energy", "sleep", "water", "pump", "soil", "mission", "nav_sun",
+    "sun", "weather", "temp", "obstacles", "spool", "ota", "sys", "mast",
     # kalibracje i diagnostyka
     "mag_cal", "level_cal", "track_cal", "wheel_cal", "boot", "log",
 ]

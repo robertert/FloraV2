@@ -19,6 +19,7 @@
 #include "esp_log.h"
 
 #include "bringup_cam.h"
+#include "head_cmd.h"
 #include "head_tags.h"
 
 #include "flora_head_board.h"
@@ -62,7 +63,25 @@ static void tags_task(void *arg)
     uint32_t frames = 0, empty_streak = 0, errors = 0;
     uint32_t sum_ms = 0, measured = 0;
 
+    bool was_wanted = false;
     while (1) {
+        /* Kamera tylko w jezdzie i przy ustalaniu pozycji (bryla, hub_cams).
+         * Bez pobierania klatek bringup_cam po 10 s usypia czujnik. */
+        const bool wanted = head_cmd_cams_wanted(FLORA_CAMS_TAGS);
+        if (!wanted) {
+            if (was_wanted) {
+                ESP_LOGI(TAG, "wstrzymane - bryla nie potrzebuje znacznikow");
+            }
+            was_wanted = false;
+            empty_streak = 0;
+            vTaskDelay(pdMS_TO_TICKS(200));
+            continue;
+        }
+        if (!was_wanted) {
+            ESP_LOGI(TAG, "wznowione");
+            was_wanted = true;
+        }
+
         flora_camera_frame_t fr;
         if (bringup_cam_frame_begin(&fr) != ESP_OK) {
             errors++;
@@ -70,7 +89,8 @@ static void tags_task(void *arg)
             continue;
         }
         const uint16_t w = fr.width, h = fr.height;
-        const uint32_t ts_us = (uint32_t)fr.timestamp_us;
+        /* Chwila wykonania klatki - bryla porownuje ja z chwila zatrzymania. */
+        const int64_t frame_us = fr.timestamp_us;
         const bool ok = fr.format == FLORA_CAMERA_RGB565 && (size_t)w * h <= 320u * 240u;
         if (ok) {
             to_gray(fr.data, s_gray, w, h);
@@ -93,9 +113,13 @@ static void tags_task(void *arg)
         sum_ms += res.process_ms;
         measured++;
 
+        /* Flaga PRZED znacznikiem: synchronizacja tylko sie wlacza, wiec
+         * flaga ustawiona znaczy, ze znacznik tez jest juz w zegarze bryly. */
+        const bool synced = head_cmd_time_synced();
         flora_tags_t msg = {
-            .timestamp_us = ts_us,
+            .timestamp_us = head_cmd_stamp(frame_us),
             .count        = res.count > FLORA_TAGS_MAX ? FLORA_TAGS_MAX : res.count,
+            .flags        = synced ? FLORA_TAGS_TIME_SYNCED : 0,
         };
         for (int i = 0; i < msg.count; i++) {
             const flora_tag_detection_t *d = &res.items[i];

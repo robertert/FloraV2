@@ -241,15 +241,11 @@ Polecana kolejnosc: nagrywanie/odtwarzanie -> testy w CI -> DLI.
 - **Zrzut przyczyny awarii** - coredump do flash, po restarcie skrot na
   MQTT (zadanie, adres, backtrace).
 
-- **Panel z telefonu** (jak starczy czasu) - pelne sterowanie i podglad
-  wszystkiego z telefonu "w razie czego". Punkt wyjscia jest: obecny panel
-  (`tools/dashboard/index.html`) ma juz viewport, uklad pod waskie ekrany
-  (`@media max-width 760px`) i laczy sie przez `wss://<serwer>/mqtt`
-  (Caddy), wiec dziala spoza domu. Do zrobienia: joystick dotykowy do
-  jazdy (z deadmanem jak dzis), karty nowych tematow (`tele/safety`,
-  `pilot`, `water`, `mission`, `energy`) z przelacznikami `*_en`, przyciski
-  awaryjne (stop, `cmd/mission stop`, `cmd/water reset`), dodanie do
-  ekranu startowego jako PWA (manifest + ikona).
+- **Panel jako aplikacja + apka na iPhone'a** - plan w
+  [`PLAN_PANELU.md`](PLAN_PANELU.md): wspolny rdzen TS (`ui/packages/core`),
+  panel WWW w React (`ui/apps/panel`) zamiast `tools/dashboard/index.html`,
+  apka Expo na iPhone'a (status, jazda, konfiguracja WiFi; BLE na bryle tylko
+  do konfiguracji i statusu, gdy brak sieci). Etapy 1-6, zaczac od etapu 1.
 
 ### Funkcje "doniczkowe"
 - **Powiadomienia** - alerty Grafany albo bot Telegram: malo wody, niska

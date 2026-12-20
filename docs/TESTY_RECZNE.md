@@ -133,6 +133,9 @@ stan i flagi `*_set` na `config_nav`.
 
 ## 4. Kamera znacznikow i mapa
 
+Kamery spia, gdy robot nie jezdzi. Na czas kalibracji na postoju:
+`cmd/cams 1800` (30 min), na koniec `cmd/cams auto`.
+
 - [ ] **Ogniskowa** (`FLORA_HEAD_TAG_FOCAL_PX` w `flora_head_board.h`,
       dzis 297 z katalogu): znacznik 300 mm na wprost na zmierzonej
       odleglosci (np. 2000 mm), z logu glowicy (`znaczniki`) odleglosc,

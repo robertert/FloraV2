@@ -25,6 +25,7 @@
 #include "esp_netif_sntp.h"
 #include "esp_timer.h"
 
+#include "hub_cams.h"
 #include "hub_links.h"
 #include "hub_nav.h"
 #include "hub_autocfg.h"
@@ -208,13 +209,29 @@ static bool read_sun(uint32_t *seq, flora_navcore_sun_t *out, int64_t *unix_s)
     return true;
 }
 
-static int read_tags(uint32_t *seq, flora_navcore_det_t *dets)
+/**
+ * @param now_us   zegar bryly tego taktu (t_us z linii E)
+ * @param frame_us [out] chwila wykonania klatki w zegarze bryly, 0 nieznana
+ */
+static int read_tags(uint32_t *seq, flora_navcore_det_t *dets, int64_t now_us, int64_t *frame_us)
 {
+    *frame_us = 0;
     flora_tags_t msg;
     if (!hub_links_get(FLORA_MSG_TAGS, &msg, sizeof msg, seq)) {
         return -1;
     }
     int n = msg.count > FLORA_TAGS_MAX ? FLORA_TAGS_MAX : msg.count;
+    /* Wiek klatki liczony na 32 bitach, jak w ATTITUDE: zawiniecie licznika
+     * nie przeszkadza. Ujemny (zegar glowicy jeszcze ze starym przesunieciem,
+     * np. tuz po restarcie bryly) traktujemy jak nieznany. */
+    long age_us = -1;
+    if (msg.flags & FLORA_TAGS_TIME_SYNCED) {
+        const int32_t age = (int32_t)((uint32_t)now_us - msg.timestamp_us);
+        if (age >= 0) {
+            age_us   = age;
+            *frame_us = now_us - age;
+        }
+    }
     /* Obrot kamery wzgledem przodu robota: kat znacznika wzgledem OSI ROBOTA.
      * Do nagrania idzie juz poprawiony, zeby odtworzenie na komputerze
      * dawalo to samo co robot. */
@@ -224,7 +241,7 @@ static int read_tags(uint32_t *seq, flora_navcore_det_t *dets)
     /* Kamera mierzy w linii prostej, EKF liczy na plaszczyznie. */
     const float dh = p.cam_h_mm - p.tag_h_mm;
     char line[160];
-    int len = snprintf(line, sizeof line, FLORA_NAVLOG_FMT_G_HEAD, (unsigned)n);
+    int len = snprintf(line, sizeof line, FLORA_NAVLOG_FMT_G_HEAD, age_us, (unsigned)n);
     for (int i = 0; i < n; i++) {
         const flora_tag_t *t = &msg.tags[i];
         const int bearing_cdeg = (int)t->bearing_cdeg + yaw_cdeg;
@@ -384,7 +401,8 @@ static void nav_task(void *arg)
         int64_t unix_s = 0;
         bool have_att = read_att(&seq_att, &att);
         bool have_sun = read_sun(&seq_sun, &sun, &unix_s);
-        int  n_dets   = read_tags(&seq_tags, dets);
+        int64_t frame_us = 0;
+        int  n_dets   = read_tags(&seq_tags, dets, now.timestamp_us, &frame_us);
         /* E zamyka takt w nagraniu - po A, S, G z tego samego taktu. */
         hub_rec_printf(FLORA_NAVLOG_FMT_E, (long long)now.timestamp_us,
                        (long long)now.left_counts, (long long)now.right_counts);
@@ -403,6 +421,7 @@ static void nav_task(void *arg)
             .unix_s = unix_s,
             .dets   = n_dets >= 0 ? dets : NULL,
             .n_dets = n_dets,
+            .dets_t_us = frame_us,
         };
         prev = now;
 
@@ -439,6 +458,7 @@ static void nav_task(void *arg)
             last_gate = gate;
         }
         send_still(still, now.timestamp_us);
+        hub_cams_tick(still, now.timestamp_us);
     }
 }
 

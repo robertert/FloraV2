@@ -33,6 +33,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 
+#include "hub_cams.h"
 #include "hub_telemetry.h"
 #include "hub_spool.h"
 #include "hub_config.h"
@@ -916,9 +917,10 @@ static void pub_head(bool attitude_due, bool env_only)
     if (!env_only && hub_links_get(FLORA_MSG_CAM_STATUS, &c, sizeof c, &seq_cam)) {
         flora_mqtt_publish_fmt("head/cam", 0, false,
                                "{\"uptime_s\":%" PRIu32 ",\"frames\":%u,\"errors\":%u,"
-                               "\"camera_ok\":%s}",
+                               "\"camera_ok\":%s,\"active\":%s,\"want\":%" PRIu32 "}",
                                c.uptime_ms / 1000, c.frames_processed, c.error_count,
-                               c.camera_ok ? "true" : "false");
+                               c.camera_ok ? "true" : "false", c.active ? "true" : "false",
+                               hub_cams_mask());
     }
 }
 

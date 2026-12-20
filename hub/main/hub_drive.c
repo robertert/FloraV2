@@ -21,6 +21,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 
+#include "hub_cams.h"
 #include "hub_drive.h"
 #include "hub_power.h"
 #include "hub_safety.h"
@@ -279,6 +280,11 @@ static esp_err_t set_speed(float left_mm_s, float right_mm_s, uint32_t hold_ms)
     if (flora_motors_is_stalled()) {
         return ESP_ERR_INVALID_STATE;
     }
+    if (left_mm_s != 0.0f || right_mm_s != 0.0f) {
+        /* Przed straznikiem: odrzucona jazda tez budzi kamere przeszkod,
+         * bez ktorej straznik nie puscilby jazdy w przod. */
+        hub_cams_note_motion();
+    }
     if (hub_safety_permit(left_mm_s, right_mm_s) <= 0.0f) {
         return ESP_ERR_NOT_ALLOWED;
     }
@@ -312,6 +318,9 @@ esp_err_t hub_drive_set_speed_hold(float left_mm_s, float right_mm_s, uint32_t h
 
 esp_err_t hub_drive_set_power(float left, float right)
 {
+    if (left != 0.0f || right != 0.0f) {
+        hub_cams_note_motion();
+    }
     const float permit = hub_safety_permit(left, right);
     if (permit <= 0.0f) {
         return ESP_ERR_NOT_ALLOWED;
@@ -342,6 +351,7 @@ esp_err_t hub_drive_step(float mm_s, uint32_t ms)
     if (flora_motors_is_stalled()) {
         return ESP_ERR_INVALID_STATE;
     }
+    hub_cams_note_motion();
     if (hub_safety_permit(mm_s, mm_s) <= 0.0f) {
         return ESP_ERR_NOT_ALLOWED;
     }

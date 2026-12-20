@@ -36,7 +36,10 @@
  *   p_scan_sigma niepewnosc pozycji [mm], powyzej ktorej pilot w trakcie jazdy
  *                staje i skanuje; 0 = wylaczone
  *   p_scan_step  krok skanu [st] (kamera ok. 57 st)
- *   p_scan_dwell postoj w kazdym kierunku [s]
+ *   p_scan_dwell postoj w kazdym kierunku [s]. Znaczniki ida do filtru tylko
+ *                z klatek wykonanych po zatrzymaniu (flora_navcore), a detekcja
+ *                trwa 2-3 s: najgorzej 0,5 s uznania postoju + konczona detekcja
+ *                klatki z obrotu + detekcja nowej, czyli ok. 6,5 s. Stad 7.
  *   p_avoid_n    najwiecej objazdow przeszkody na jedna jazde; 0 = bez
  *                wymijania (stoi przed przeszkoda, po 8 s no_progress).
  *                Dziala tylko z guard_en: to straznik mowi, ze cos stoi.

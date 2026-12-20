@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+import {
+  DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
+  createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
+  sectorKind, soilTile, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+} from "../src";
+
+describe("store", () => {
+  it("skleja tele/water z dwoch nadawcow", () => {
+    const s = createRobotStore();
+    ingest(s, "tele/water", '{"present":true,"pin":true}', 1);
+    ingest(s, "tele/water", '{"state":"dry","fault":"none","day_ml":120}', 2);
+    expect(s.getState().data["tele/water"]).toEqual(
+      { present: true, pin: true, state: "dry", fault: "none", day_ml: 120 });
+    ingest(s, "tele/water", '{"present":false,"pin":false}', 3);
+    expect(s.getState().data["tele/water"]?.state).toBe("dry");
+    expect(s.getState().data["tele/water"]?.present).toBe(false);
+  });
+
+  it("status, ack i uszkodzony JSON", () => {
+    const st = initialState();
+    expect(applyMessage(st, "status", "offline", 0)).toEqual({ status: "offline" });
+    expect(applyMessage(st, "ack/pump", "ok", 5)?.lastAck).toMatchObject({ cmd: "pump", ok: true, head: false });
+    expect(applyMessage(st, "headack/ota", "busy", 5)?.lastAck).toMatchObject({ cmd: "ota", ok: false, head: true });
+    expect(applyMessage(st, "tele/power", "{nie json", 0)).toBeNull();
+  });
+
+  it("pusty payload kasuje temat", () => {
+    const s = createRobotStore();
+    ingest(s, "config_tags/3", '{"x_mm":1,"y_mm":2}', 1);
+    ingest(s, "config_tags/3", "", 2);
+    expect("config_tags/3" in s.getState().data).toBe(false);
+  });
+
+  it("logi najnowsze na gorze, z limitem", () => {
+    const s = createRobotStore();
+    for (let i = 0; i < LOG_MAX + 5; i++) ingest(s, "tele/log", JSON.stringify({ lvl: "W", t_ms: i, msg: "m" + i }));
+    ingest(s, "head/log", '{"lvl":"E","t_ms":1,"msg":"glowa"}');
+    const logs = s.getState().logs;
+    expect(logs).toHaveLength(LOG_MAX);
+    expect(logs[0]).toMatchObject({ src: "glowica", line: { msg: "glowa" } });
+  });
+});
+
+describe("freshness", () => {
+  it("rozroznia cisze od braku tematu", () => {
+    const seen = { "head/link": 0, "tele/power": 0 };
+    expect(isFresh(seen, "head/link", 9_000)).toBe(true);
+    expect(isSilent(seen, "head/link", 11_000)).toBe(true);     // limit 10 s
+    expect(isSilent(seen, "tele/power", 11_000)).toBe(false);   // domyslnie 15 s
+    expect(isSilent(seen, "tele/soil", 99_000)).toBe(false);    // nigdy nie przyszedl
+  });
+});
+
+describe("kafelki", () => {
+  it("utyk i offline wygrywaja z pilotem", () => {
+    const d = {
+      "tele/pilot": { state: "drive", fail: "none", dist_mm: 1200, detour: 0 },
+      "tele/drive": { v_l_mm_s: 100, v_r_mm_s: 100, stall: "left" },
+    } as never;
+    expect(activityTile(d)).toMatchObject({ big: "utyk kola", level: "bad" });
+    expect(activityTile(d, "offline")).toMatchObject({ big: "offline", level: "bad" });
+    const ok = { "tele/pilot": { state: "drive", dist_mm: 1200, detour: 1 } } as never;
+    expect(activityTile(ok).sub).toEqual(["zostalo 1.2 m", "objezdza przeszkode"]);
+  });
+
+  it("nieznany stan misji pokazuje sie surowo", () => {
+    expect(activityTile({ "tele/mission": { state: "nowy_stan", fault: "none" } } as never).big).toBe("nowy_stan");
+  });
+
+  it("gleba bez kalibracji", () => {
+    expect(soilTile({ "tele/soil": { raw: 1, mv: 1500, pct: null } })).toMatchObject({ big: "-", pct: null });
+    expect(soilTile({ "tele/soil": { raw: 1, mv: 1, pct: 140 } }).pct).toBe(100);
+  });
+
+  it("woda: zbiornik i podlewanie", () => {
+    expect(waterTile({ "tele/water": { present: false, state: "dosing", day_ml: 50 } }))
+      .toEqual({ big: "zbiornik pusty", level: "bad", sub: ["podlewanie: podlewa", "dzis 50 ml"] });
+  });
+
+  it("przeszkody: kamera blizej niz dalmierz, 0 i 254 to nie przeszkoda", () => {
+    const cm = Array(16).fill(254);
+    cm[3] = 0; cm[7] = 25;
+    const t = obstacleTile({
+      "tele/sonar": { near_a: 900, near_b: null, near_c: null, mm_a: 950, mm_b: null, mm_c: null },
+      "head/obstacles": { fov_deg: 60, valid: true, cm },
+    } as never);
+    expect(t).toMatchObject({ big: "25 cm", level: "bad" });
+    expect(t.sub[0]).toBe("najblizej: kamera");
+    expect(t.sectors[3]).toBe("unknown");
+    expect(t.sectors[0]).toBe("clear");
+    expect(sectorKind(25, false)).toBe("unknown");
+  });
+
+  it("przeszkody: czysto", () => {
+    expect(obstacleTile({ "head/obstacles": { fov_deg: 60, valid: true, cm: [254, 254] } }).big).toBe("czysto");
+  });
+
+  it("etykiety", () => {
+    expect(compassPoint(359)).toBe("N");
+    expect(compassPoint(-90)).toBe("W");
+    expect(distText(450)).toBe("45 cm");
+  });
+});
+
+describe("uwagi", () => {
+  it("pusto, gdy wszystko gra", () => {
+    expect(alerts({ data: { "tele/mast": { on: true } }, connected: true, status: "online" })).toEqual([]);
+  });
+  it("najpierw krytyczne, potem ostrzezenia", () => {
+    const a = alerts({
+      data: { "tele/mast": { on: false }, "tele/drive": { stall: "right" } } as never,
+      connected: true, silent: ["glowica"],
+    });
+    expect(a.map((x) => x.level)).toEqual(["bad", "warn", "warn"]);
+    expect(a[2]!.text).toContain("glowica");
+  });
+  it("brak brokera", () => {
+    expect(alerts({ data: {}, connected: false })[0]!.text).toBe("brak polaczenia z brokerem");
+  });
+});
+
+describe("mapa", () => {
+  it("toScreen i toMap sa odwrotne; x do gory, y w lewo", () => {
+    const v = { cx: 1000, cy: -500, ppm: 0.2 };
+    const [px, py] = toScreen(v, 800, 600, 1500, 0);
+    expect(toMap(v, 800, 600, px, py).map((n) => Math.round(n))).toEqual([1500, 0]);
+    const [ax, ay] = toScreen(v, 800, 600, 2000, -500);   // dalej w x = wyzej
+    expect(ax).toBe(400);
+    expect(ay).toBeLessThan(300);
+    const [bx] = toScreen(v, 800, 600, 1000, 0);           // wieksze y = w lewo
+    expect(bx).toBeLessThan(400);
+  });
+
+  it("zoom trzyma punkt pod kursorem", () => {
+    const v = { cx: 0, cy: 0, ppm: 0.1 };
+    const before = toMap(v, 800, 600, 100, 100);
+    const nv = zoomAt(v, 800, 600, 100, 100, 2);
+    const after = toMap(nv, 800, 600, 100, 100);
+    expect(after[0]).toBeCloseTo(before[0]);
+    expect(after[1]).toBeCloseTo(before[1]);
+  });
+
+  it("model: slad, paliki, cel", () => {
+    const m = new MapModel();
+    m.ingest("tele/pose", { x_mm: 0, y_mm: 0, th_deg: 0 });
+    m.ingest("tele/pose", { x_mm: 2, y_mm: 0, th_deg: 0 });     // < 5 mm - nie do sladu
+    m.ingest("tele/pose", { x_mm: 100, y_mm: 0, th_deg: 0 });
+    expect(m.trail["tele/pose"]).toHaveLength(2);
+    m.ingest("config_tags/7", { x_mm: 3000, y_mm: 1000 });
+    m.ingest("config_seek", { area: [-1000, -1000, 4000, 2000] });
+    const v = fitView(m, 800, 600);
+    expect(v.cx).toBe(1500);
+    m.setTarget({ x: 1, y: 1 });
+    m.ingest("tele/pilot", { state: "done" });
+    expect(m.target).toBeNull();
+    m.ingest("config_tags/7", null);
+    expect(m.tags["7"]).toBeUndefined();
+  });
+
+  it("promien do znacznika: 1 m na wprost przy kamerze w srodku", () => {
+    const m = new MapModel();
+    m.ingest("config_nav", { cam_x_mm: 0, cam_y_mm: 0, cam_yaw_deg: 0, cam_h_mm: 0, tag_h_mm: 0 });
+    m.ingest("tele/pose", { x_mm: 0, y_mm: 0, th_deg: 0 });
+    m.ingest("head/tags", { tags: [{ id: 1, mm: 1000, brg_deg: 0, q: 1 }] }, 1000);
+    const [r] = m.seenRays(1500);
+    expect(r!.to.x).toBeCloseTo(1000);
+    expect(r!.to.y).toBeCloseTo(0);
+    expect(m.seenRays(5000)).toEqual([]);
+  });
+});
+
+describe("dead-man jazdy", () => {
+  function fake() {
+    const sent: string[] = [];
+    let fn: (() => void) | null = null;
+    const d = new DriveControl((c, p) => sent.push(c + ":" + p), {
+      setInterval: (f, ms) => { expect(ms).toBe(DRIVE_REPEAT_MS); fn = f; return 1; },
+      clearInterval: () => { fn = null; },
+    });
+    return { d, sent, tick: () => fn?.() };
+  }
+  it("powtarza kierunek, ten sam drugi raz = stop", () => {
+    const { d, sent, tick } = fake();
+    d.set("fwd");
+    tick(); tick();
+    expect(sent).toEqual(["drive:fwd", "drive:fwd", "drive:fwd"]);
+    d.set("fwd");
+    tick();
+    expect(sent.at(-1)).toBe("drive:stop");
+    expect(d.dir).toBeNull();
+  });
+  it("zmiana kierunku zatrzymuje stare powtarzanie", () => {
+    const { d, sent, tick } = fake();
+    d.set("left");
+    d.set("right");
+    tick();
+    expect(sent).toEqual(["drive:left", "drive:right", "drive:right"]);
+  });
+});
+
+describe("serie", () => {
+  it("zbiera tylko liczby, z limitem dlugosci", async () => {
+    const { SeriesStore, SERIES_LEN } = await import("../src");
+    const s = new SeriesStore();
+    for (let i = 0; i < SERIES_LEN + 10; i++) s.ingest("tele/power", { v: i, a: null, txt: "x" }, i);
+    expect(s.get("tele/power:v")!.v).toHaveLength(SERIES_LEN);
+    expect(s.get("tele/power:v")!.v.at(-1)).toBe(SERIES_LEN + 9);
+    expect(s.get("tele/power:a")).toBeUndefined();
+    s.clear("tele/power");
+    expect(s.get("tele/power:v")).toBeUndefined();
+  });
+});

@@ -14,6 +14,10 @@
  * W maszcie jest tylko jeden kabel w dol, wiec modul nie ma wlasnego
  * polaczenia z bryla - gada z glowica, a ta przekazuje ramki dalej.
  *
+ * Kamera pracuje tylko, gdy bryla tego chce (FLORA_CMD_SET_CAMERAS przez
+ * glowice: jazda i ustalanie pozycji). Poza tym jest deinicjalizowana -
+ * XCLK wylaczony, czujnik nie grzeje sie i nie ciagnie pradu.
+ *
  * Bez WiFi i bez podgladu obrazu: do wycelowania kamery i zbierania klatek
  * trzeba chwilowo wpiac ja z powrotem w glowice (bringup_cam.c).
  */
@@ -56,6 +60,30 @@ static void on_link_state(bool up, void *ctx)
 static volatile uint32_t s_frames_total;
 static volatile uint32_t s_errors_total;
 static volatile bool     s_camera_ok;
+static volatile bool     s_active;
+static volatile uint32_t s_cams;
+static volatile int64_t  s_cams_us;
+
+static esp_err_t camera_up(void);
+
+/** Komendy od glowicy; tylko maska kamer, reszta nie dotyczy modulu. */
+static void on_cmd(uint8_t type, const void *payload, uint8_t len, void *ctx)
+{
+    if (len != sizeof(flora_cmd_t)) {
+        return;
+    }
+    const flora_cmd_t *c = payload;
+    if (c->code == FLORA_CMD_SET_CAMERAS) {
+        s_cams    = c->arg;
+        s_cams_us = esp_timer_get_time();
+    }
+}
+
+static bool wanted(void)
+{
+    return (s_cams & FLORA_CAMS_OBSTACLES) &&
+           esp_timer_get_time() - s_cams_us < (int64_t)FLORA_CAMS_TIMEOUT_MS * 1000;
+}
 
 /** Co ile wysylamy CAM_STATUS. Musi byc wyraznie krotsze niz peer_timeout
  *  lacza (1 s), bo flora_link nie ma wlasnego heartbeatu. */
@@ -71,6 +99,7 @@ static void status_task(void *arg)
             .frames_processed = (uint16_t)(frames - last_frames),
             .error_count      = (uint16_t)s_errors_total,
             .camera_ok        = s_camera_ok ? 1 : 0,
+            .active           = s_active ? 1 : 0,
         };
         last_frames = frames;
         flora_link_send(s_link, FLORA_MSG_CAM_STATUS, &st, sizeof st);
@@ -91,6 +120,29 @@ static void obstacles_task(void *arg)
     uint32_t sum_ms = 0, sum_grab = 0, sum_proc = 0, measured = 0;
 
     while (1) {
+        /* Usypianie: bez checi bryly kamera jest wylaczona calkiem. */
+        if (!wanted()) {
+            if (flora_camera_is_ready()) {
+                flora_camera_deinit();
+                ESP_LOGI(TAG, "kamera uspiona - bryla jej nie potrzebuje");
+            }
+            s_active = false;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (!flora_camera_is_ready()) {
+            if (camera_up() != ESP_OK) {
+                errors++;
+                s_errors_total = errors;
+                s_camera_ok = false;
+                vTaskDelay(pdMS_TO_TICKS(1000));
+                continue;
+            }
+            s_camera_ok = true;
+            ESP_LOGI(TAG, "kamera obudzona");
+        }
+        s_active = true;
+
         const int64_t t0 = esp_timer_get_time();
 
         flora_camera_frame_t fr;
@@ -228,10 +280,13 @@ void app_main(void)
         ESP_LOGE(TAG, "nie udalo sie uruchomic lacza");
         return;
     }
+    flora_link_on(s_link, FLORA_MSG_CMD, on_cmd, NULL);
     xTaskCreate(status_task, "status", 3072, NULL, 5, NULL);
 
     /* Kamera i detektor. Brak ktoregokolwiek nie blokuje lacza - glowica
-     * widzi modul i dostaje camera_ok = 0 zamiast ciszy. */
+     * widzi modul i dostaje camera_ok = 0 zamiast ciszy. Start kamery
+     * tutaj to tylko proba przy rozruchu: zadanie zaraz ja uspi, jesli
+     * bryla jej nie potrzebuje. */
     if (camera_up() != ESP_OK) {
         ESP_LOGE(TAG, "kamera nie wystartowala - sprawdz tasme (styki do dolu) "
                       "i wlaczony PSRAM");

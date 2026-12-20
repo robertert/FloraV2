@@ -1,6 +1,7 @@
 #include <inttypes.h>
 
 #include "head_cmd.h"
+#include "head_links.h"
 #include "head_math.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -25,6 +26,8 @@ static volatile bool     s_req_level;
 static volatile uint8_t  s_level_step;
 static volatile bool     s_hub_still;
 static volatile int64_t  s_hub_still_us;
+static volatile uint32_t s_cams;
+static volatile int64_t  s_cams_us;
 
 #define HUB_STILL_TIMEOUT_US 2000000   /**< bryla odswieza co 1 s */
 
@@ -89,6 +92,24 @@ static void on_cmd(uint8_t type, const void *payload, uint8_t len, void *ctx)
             s_hub_still    = c->arg != 0;
             s_hub_still_us = esp_timer_get_time();
             break;
+
+        case FLORA_CMD_SET_CAMERAS: {
+            /* Co sekunde - log tylko przy zmianie. Komenda idzie tez dalej,
+             * do modulu kamery przeszkod (bez potwierdzenia, jak z bryly). */
+            const uint32_t m = c->arg & (FLORA_CAMS_OBSTACLES | FLORA_CAMS_TAGS);
+            if (m != s_cams) {
+                ESP_LOGI(TAG, "kamery: znaczniki %s, przeszkody %s",
+                         (m & FLORA_CAMS_TAGS) ? "wl" : "spi",
+                         (m & FLORA_CAMS_OBSTACLES) ? "wl" : "spi");
+            }
+            s_cams    = m;
+            s_cams_us = esp_timer_get_time();
+            flora_link_handle_t up = head_link_up();
+            if (up) {
+                flora_link_send(up, FLORA_MSG_CMD, c, sizeof *c);
+            }
+            break;
+        }
 
         default:
             ESP_LOGW(TAG, "nieznana komenda 0x%02X", c->code);
@@ -162,6 +183,12 @@ uint32_t head_cmd_stamp(int64_t local_us)
 bool head_cmd_hub_still(void)
 {
     return s_hub_still && esp_timer_get_time() - s_hub_still_us < HUB_STILL_TIMEOUT_US;
+}
+
+bool head_cmd_cams_wanted(uint32_t which)
+{
+    return (s_cams & which) &&
+           esp_timer_get_time() - s_cams_us < (int64_t)FLORA_CAMS_TIMEOUT_MS * 1000;
 }
 
 bool head_cmd_take_level_cal(uint8_t *step)

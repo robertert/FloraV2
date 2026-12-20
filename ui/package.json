@@ -1,0 +1,16 @@
+{
+  "name": "flora-ui",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/panel",
+    "build": "npm run build -w apps/panel",
+    "test": "npm test -w packages/core",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "fake": "node tools/fake-robot.ts"
+  }
+}

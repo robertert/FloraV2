@@ -13,6 +13,7 @@
 #include "hub_links.h"
 #include "hub_mission.h"
 #include "hub_nav.h"
+#include "hub_params.h"
 #include "hub_pilot.h"
 #include "hub_power.h"
 #include "hub_safety.h"
@@ -205,6 +206,8 @@ void hub_mission_tick(void)
     hub_power_get(&en);
     float elev = 0.0f, az = 0.0f;
     const bool sun_known = hub_power_sun(&elev, &az);
+    hub_params_t params;
+    hub_params_get(&params);
 
     flora_mission_in_t in = {
         .enabled = enabled,
@@ -215,10 +218,14 @@ void hub_mission_tick(void)
             .contrast      = contrast,
             .elev_known    = sun_known,
             .sun_elev_deg  = elev,
-            /* b_deg to kurs kompasowy osi X mapy; azymut (CW od polnocy)
-             * w ukladzie mapy (CCW od X) to b - azymut. */
+            /* b_deg to kurs kompasowy osi X mapy (odniesienie MAGNETYCZNE,
+             * jak kurs glowicy); azymut z NOAA jest GEOGRAFICZNY. Azymut
+             * magnetyczny = az - deklinacja (wschodnia dodatnia, jak
+             * w flora_sungate), a w ukladzie mapy (CCW od X) b - az_mag.
+             * W Krakowie to ok. 6 st - przy punktach co 45 st bez znaczenia,
+             * ale kierunek ma byc liczony poprawnie. */
             .sun_dir_valid = sun_known && pose_ok,
-            .sun_map_deg   = pose.b_deg - az,
+            .sun_map_deg   = pose.b_deg - (az - params.decl_deg),
             .x_mm = pose.x_mm, .y_mm = pose.y_mm,
             .nav = nav,
         },

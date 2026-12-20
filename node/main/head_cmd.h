@@ -35,6 +35,12 @@ bool head_cmd_time_synced(void);
 bool head_cmd_hub_still(void);
 
 /**
+ * Czy kamera `which` (FLORA_CAMS_*) ma pracowac: bryla tak mowi i maska
+ * jest swieza (< FLORA_CAMS_TIMEOUT_MS). Bez bryly kamery spia.
+ */
+bool head_cmd_cams_wanted(uint32_t which);
+
+/**
  * Znacznik czasu do wiadomosci: chwila `local_us` (nasz esp_timer)
  * w zegarze bryly, gdy jest synchronizacja; inaczej w naszym.
  * Zawijanie co ~71 min jak dotad - bryla odejmuje modulo 2^32.
