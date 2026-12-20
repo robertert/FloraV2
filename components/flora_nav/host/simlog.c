@@ -108,7 +108,8 @@ static void step(double ul, double ur, int tags_now)
                             (int)lround(-(bear + rnd_n(0.02)) * 18000.0 / M_PI), 90u);
             n++;
         }
-        snprintf(g, sizeof g, FLORA_NAVLOG_FMT_G_HEAD "%s\n", (unsigned)n, items);
+        /* Wiek klatki 0: symulacja nie odtwarza czasu detekcji. */
+        snprintf(g, sizeof g, FLORA_NAVLOG_FMT_G_HEAD "%s\n", 0L, (unsigned)n, items);
         out("%s", g);
     }
     out(FLORA_NAVLOG_FMT_E, t_us, (long long)llround(cl), (long long)llround(cr));

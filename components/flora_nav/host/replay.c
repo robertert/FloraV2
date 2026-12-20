@@ -125,6 +125,8 @@ int main(int argc, char **argv)
     flora_navcore_det_t dets[FLORA_NAVCORE_MAX_DETS];
     bool have_att = false, have_sun = false;
     int n_dets = -1;
+    long dets_age = -1;
+    int log_ver = FLORA_NAVLOG_VERSION;
     int64_t unix_s = 0;
 
     bool have_prev = false;
@@ -161,8 +163,11 @@ int main(int argc, char **argv)
             break;
         }
         case 'V':
-            if (atoi(p) != FLORA_NAVLOG_VERSION) {
-                fprintf(stderr, "nagranie w wersji %d, replay zna %d\n", atoi(p), FLORA_NAVLOG_VERSION);
+            /* Wersja 1 nie ma wieku klatki w G - znaczniki ida wtedy przez
+             * tag_latency_s, wiec wynik moze sie roznic od robota sprzed zmiany. */
+            log_ver = atoi(p);
+            if (log_ver < 1 || log_ver > FLORA_NAVLOG_VERSION) {
+                fprintf(stderr, "nagranie w wersji %d, replay zna 1-%d\n", log_ver, FLORA_NAVLOG_VERSION);
                 return 1;
             }
             break;
@@ -231,6 +236,12 @@ int main(int argc, char **argv)
             break;
         }
         case 'G': {
+            dets_age = -1;
+            if (log_ver >= 2) {
+                char *a = field(&p);
+                if (!a) { bad++; break; }
+                dets_age = atol(a);
+            }
             char *s = field(&p);
             if (!s) { bad++; break; }
             int n = atoi(s);
@@ -263,6 +274,7 @@ int main(int argc, char **argv)
                     .unix_s = unix_s,
                     .dets   = n_dets >= 0 ? dets : NULL,
                     .n_dets = n_dets,
+                    .dets_t_us = (n_dets >= 0 && dets_age >= 0) ? t - dets_age : 0,
                 };
                 flora_navcore_step(&core, &in);
                 ticks++;

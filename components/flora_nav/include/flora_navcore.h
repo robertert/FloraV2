@@ -70,6 +70,16 @@ typedef struct {
      *  (wzgledny, do obrotu w kroku). */
     float gyro_q;
     float gyro_scale;
+    /**
+     * Znaczniki tylko z klatek wykonanych PO zatrzymaniu (postoj wg
+     * enkoderow). Detekcja trwa 2-3 s, wiec klatka zrobiona jeszcze
+     * w obrocie przychodzi, gdy robot juz stoi, i niesie kierunek sprzed
+     * obrotu. Gdy chwila klatki jest znana (dets_t_us), porownujemy ja
+     * z chwila zatrzymania. Gdy nie jest (brak TIME_SYNC, stare nagranie),
+     * postoj musi trwac co najmniej tyle [s] - najdluzsza droga klatki
+     * od wykonania do bryly.
+     */
+    float tag_latency_s;
 } flora_navcore_tuning_t;
 
 #define FLORA_NAVCORE_DEFAULT_TUNING()                        \
@@ -89,6 +99,7 @@ typedef struct {
         .head_jump_deg        = 20.0f,                        \
         .gyro_q               = 4.6e-5f,                      \
         .gyro_scale           = 0.01f,                        \
+        .tag_latency_s        = 4.0f,                         \
     }
 
 /** ATTITUDE z glowicy, juz rozpakowane. */
@@ -131,6 +142,7 @@ typedef struct {
     int64_t unix_s;                      /**< UTC; <= 0 nieznany (tylko slonce) */
     const flora_navcore_det_t *dets;
     int     n_dets;
+    int64_t dets_t_us;                   /**< chwila wykonania klatki (zegar bryly); 0 nieznana */
 } flora_navcore_in_t;
 
 typedef struct {
@@ -151,9 +163,11 @@ typedef struct {
     flora_sungate_t gate;
 
     /* postoj */
-    float moved[FLORA_NAVCORE_STILL_TICKS];
-    int   moved_i;
-    bool  still;
+    float   moved[FLORA_NAVCORE_STILL_TICKS];
+    int     moved_i;
+    bool    still;
+    int64_t still_since_us;   /**< chwila uznania postoju (STILL_TICKS po zatrzymaniu) */
+    uint32_t n_dets_moving;   /**< odrzucone klatki: wykonane przed zatrzymaniem */
 
     /* ostatnie ATTITUDE */
     bool                have_att;

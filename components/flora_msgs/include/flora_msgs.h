@@ -256,10 +256,24 @@ typedef struct __attribute__((packed)) {
     uint8_t  _pad;
 } flora_tag_t;
 
+/** timestamp_us w flora_tags_t jest w zegarze BRYLY (po TIME_SYNC). */
+#define FLORA_TAGS_TIME_SYNCED (1u << 0)
+
+/**
+ * Wynik detekcji jednej klatki.
+ *
+ * timestamp_us to chwila WYKONANIA KLATKI, nie wyslania: detekcja trwa
+ * 2-3 s, a bryla przyjmuje znaczniki tylko z klatek zrobionych juz po
+ * zatrzymaniu robota. Z flaga FLORA_TAGS_TIME_SYNCED znacznik jest
+ * w zegarze bryly; bez niej (stary nadawca, brak TIME_SYNC) w zegarze
+ * nadawcy i bryla go nie uzywa. Pole flags zajelo bajt wypelnienia -
+ * uklad i rozmiar bez zmian, wiec bez podbijania FLORA_MSGS_VERSION.
+ */
 typedef struct __attribute__((packed)) {
-    uint32_t    timestamp_us;  /**< zegar MODULU KAMERY, nie bryly */
+    uint32_t    timestamp_us;  /**< chwila wykonania klatki */
     uint8_t     count;         /**< ile pozycji w tags[] jest wypelnionych */
-    uint8_t     _pad[3];
+    uint8_t     flags;         /**< FLORA_TAGS_* */
+    uint8_t     _pad[2];
     flora_tag_t tags[FLORA_TAGS_MAX];
 } flora_tags_t;
 
@@ -268,7 +282,8 @@ typedef struct __attribute__((packed)) {
     uint16_t frames_processed; /**< klatek od ostatniego raportu */
     uint16_t error_count;
     uint8_t  camera_ok;
-    uint8_t  _pad[3];
+    uint8_t  active;           /**< kamera wlaczona (FLORA_CMD_SET_CAMERAS) */
+    uint8_t  _pad[2];
 } flora_cam_status_t;
 
 /* ================= BRYLA -> GLOWICA ================= */
@@ -292,7 +307,18 @@ typedef enum {
      *  Na postoju glowica estymuje dryf zyroskopu wprost (ZUPT). Nowy kod
      *  w istniejacej strukturze - bez zmiany FLORA_MSGS_VERSION. */
     FLORA_CMD_SET_STILL       = 0x07,
+    /** Ktore kamery maja pracowac: arg = maska FLORA_CAMS_*. Kamery sa
+     *  potrzebne tylko w jezdzie i przy ustalaniu pozycji (skan palikow,
+     *  postoje miedzy odcinkami), poza tym spia - grzeja sie i ciagna prad.
+     *  Bryla wysyla przy zmianie i co 1 s; odbiorca uznaje maske za
+     *  niewazna po FLORA_CAMS_TIMEOUT_MS ciszy i usypia kamery. Glowica
+     *  przekazuje komende modulowi kamery przeszkod. */
+    FLORA_CMD_SET_CAMERAS     = 0x08,
 } flora_cmd_code_t;
+
+#define FLORA_CAMS_OBSTACLES  (1u << 0)  /**< modul kamery przeszkod */
+#define FLORA_CAMS_TAGS       (1u << 1)  /**< kamera znacznikow w glowicy */
+#define FLORA_CAMS_TIMEOUT_MS 3000
 
 typedef struct __attribute__((packed)) {
     uint8_t  code;           /**< flora_cmd_code_t */

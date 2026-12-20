@@ -203,6 +203,21 @@ static meas_t take_sun(flora_navcore_t *c, int64_t now_us, const flora_navcore_s
     return m;
 }
 
+/**
+ * Czy klatka z detekcjami powstala juz na postoju.
+ *
+ * still_since_us to chwila UZNANIA postoju, czyli STILL_TICKS (0,5 s) po
+ * faktycznym zatrzymaniu - klatka pozniejsza na pewno jest z postoju, nawet
+ * jesli lezala chwile w buforze kamery przed odczytem znacznika czasu.
+ */
+static bool frame_after_stop(const flora_navcore_t *c, const flora_navcore_in_t *in)
+{
+    if (in->dets_t_us != 0) {
+        return in->dets_t_us >= c->still_since_us;
+    }
+    return in->t_us - c->still_since_us >= (int64_t)(c->tun.tag_latency_s * 1e6f);
+}
+
 static void apply_tags(flora_navcore_t *c, flora_navcore_variant_t *v,
                        const flora_navcore_det_t *dets, int n)
 {
@@ -239,7 +254,11 @@ bool flora_navcore_step(flora_navcore_t *c, const flora_navcore_in_t *in)
     c->moved_i = (c->moved_i + 1) % FLORA_NAVCORE_STILL_TICKS;
     float recent = 0.0f;
     for (int i = 0; i < FLORA_NAVCORE_STILL_TICKS; i++) recent += c->moved[i];
+    const bool was_still = c->still;
     c->still = recent < c->tun.still_mm;
+    if (c->still && !was_still) {
+        c->still_since_us = in->t_us;
+    }
 
     /* Zyroskop: obrot w ukladzie mapy. rate to tempo kursu kompasowego
      * (CW), theta jest CCW - stad minus. */
@@ -294,8 +313,15 @@ bool flora_navcore_step(flora_navcore_t *c, const flora_navcore_in_t *in)
     /* Pomiary raz na takt, wspolne dla wszystkich wariantow. */
     meas_t head = take_heading(c, in->t_us, in->att);
     meas_t sun  = take_sun(c, in->t_us, in->sun, in->unix_s);
-    /* Znaczniki tylko na postoju (D-034). */
-    int n_dets = (in->dets && c->still) ? in->n_dets : 0;
+    /* Znaczniki tylko na postoju (D-034), z klatki wykonanej po zatrzymaniu. */
+    int n_dets = 0;
+    if (in->dets && in->n_dets > 0 && c->still) {
+        if (frame_after_stop(c, in)) {
+            n_dets = in->n_dets;
+        } else {
+            c->n_dets_moving++;
+        }
+    }
     if (n_dets > FLORA_NAVCORE_MAX_DETS) n_dets = FLORA_NAVCORE_MAX_DETS;
 
     for (int i = 0; i < FLORA_NAVCORE_VARIANTS; i++) {

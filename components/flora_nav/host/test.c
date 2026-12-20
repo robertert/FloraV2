@@ -631,6 +631,64 @@ int main(int argc, char **argv)
     printf("  slonce 15 st obok magnetometru przesuwa kurs o %.2f st\n", moved_deg);
     check(moved_deg < 1.0f, "magnetometr dominuje: pojedynczy pomiar slonca przesuwa kurs < 1 st");
 
+    /* ---- skan: klatka z obrotu przychodzi juz na postoju ----
+     * Detekcja trwa 2-3 s. Klatka zrobiona w trakcie obrotu dociera, gdy
+     * robot stoi, i niesie kierunek sprzed konca obrotu - ma byc odrzucona.
+     * Przyjeta jest dopiero klatka wykonana po zatrzymaniu. */
+    {
+        static flora_navcore_t nc;
+        flora_navcore_tuning_t tun = FLORA_NAVCORE_DEFAULT_TUNING();
+        flora_navcore_geom_t geom = { .track_mm = 390.0f, .lat_deg = 50.06, .lon_deg = 19.94, .decl_deg = 6.0f };
+        flora_navcore_init(&nc, &tun, &geom);
+        nc.tags[0] = (flora_navcore_tag_t){ .id = 7, .x_mm = 0.0f, .y_mm = 2000.0f };
+        nc.n_tags = 1;
+
+        int64_t t = 1000000;
+        const float arc = 0.5f * 390.0f * D2R(45.0f) * 0.02f;   /* 45 st/s w lewo */
+        for (int i = 0; i < 100; i++) {                          /* 2 s obrotu = 90 st */
+            flora_navcore_in_t in = { .t_us = t, .dl_mm = -arc, .dr_mm = arc, .dt_s = 0.02f };
+            flora_navcore_step(&nc, &in);
+            t += 20000;
+        }
+        const int64_t t_stop = t;
+        /* Znacznik na wprost po obrocie (theta 90 st, palik na +Y). */
+        flora_navcore_det_t det = { .id = 7, .distance_mm = 2000, .bearing_deg = 0.0f, .quality = 100 };
+        uint32_t accepted0 = nc.v[0].n_tag;
+        for (int i = 0; i < 150; i++) {                          /* 3 s postoju */
+            flora_navcore_in_t in = { .t_us = t, .dt_s = 0.02f };
+            if (t == t_stop + 1500000) {                         /* klatka sprzed 2,5 s: z obrotu */
+                in.dets = &det; in.n_dets = 1; in.dets_t_us = t - 2500000;
+            }
+            if (t == t_stop + 2500000) {                         /* klatka sprzed 1 s: z postoju */
+                in.dets = &det; in.n_dets = 1; in.dets_t_us = t - 1000000;
+            }
+            flora_navcore_step(&nc, &in);
+            t += 20000;
+        }
+        check(nc.n_dets_moving == 1, "skan: klatka wykonana w obrocie odrzucona, choc przyszla na postoju");
+        check(nc.v[0].n_tag == accepted0 + 1, "skan: klatka wykonana po zatrzymaniu przyjeta");
+
+        /* Bez znacznika czasu klatki: postoj musi trwac tag_latency_s. */
+        uint32_t moving0 = nc.n_dets_moving;
+        for (int i = 0; i < 25; i++) {                           /* krotki ruch i nowy postoj */
+            flora_navcore_in_t in = { .t_us = t, .dl_mm = 2.0f, .dr_mm = 2.0f, .dt_s = 0.02f };
+            flora_navcore_step(&nc, &in);
+            t += 20000;
+        }
+        accepted0 = nc.v[0].n_tag;
+        const int64_t t_stop2 = t;
+        for (int i = 0; i < 300; i++) {                          /* 6 s postoju */
+            flora_navcore_in_t in = { .t_us = t, .dt_s = 0.02f };
+            if (t == t_stop2 + 2000000 || t == t_stop2 + 5000000) {
+                in.dets = &det; in.n_dets = 1;                   /* dets_t_us = 0: nieznany */
+            }
+            flora_navcore_step(&nc, &in);
+            t += 20000;
+        }
+        check(nc.n_dets_moving == moving0 + 1 && nc.v[0].n_tag == accepted0 + 1,
+              "bez czasu klatki: przyjeta dopiero po tag_latency_s postoju");
+    }
+
     printf("%s\n", s_fail ? "WYNIK: BLEDY" : "WYNIK: OK");
     return s_fail ? 1 : 0;
 }
