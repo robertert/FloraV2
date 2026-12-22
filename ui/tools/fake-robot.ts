@@ -12,12 +12,13 @@
  * wiec udawane dane na zwyklym brokerze trafilyby do InfluxDB i Grafany.
  *
  * Robot jezdzi po okregu wokol palikow, co jakis czas ma utyk i pusty
- * zbiornik, zeby bylo widac uwagi. Komendy cmd/drive i cmd/goto zmieniaja ruch.
+ * zbiornik, zeby bylo widac uwagi. Z --stoi stoi spokojnie i czeka na komendy. Komendy cmd/drive i cmd/goto zmieniaja ruch.
  */
 import { connect } from "mqtt";
 
-const url = process.argv[2] ?? "mqtt://localhost:18830";
-const base = (process.argv[3] ?? "sim/robot1").replace(/\/+$/, "");
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const url = args[0] ?? "mqtt://localhost:18830";
+const base = (args[1] ?? "sim/robot1").replace(/\/+$/, "");
 if (base.startsWith("flora/")) {
   console.error("fake-robot: prefiks flora/... trafilby do telemetrii (telegraf) - uzyj innego, np. sim/robot1");
   process.exit(1);
@@ -35,6 +36,13 @@ let manualUntil = 0;
 let goto: { x: number; y: number } | null = null;
 let pose = { x: 0, y: 0, th: 0 };
 let mastOn = true;
+const auto: Record<string, number> = { guard_en: 1, pilot_en: 1, water_en: 1, mission_en: 0, sleep_en: 0, mdd_key_en: 1 };
+let pumpUntil = 0;             /* pompka pracuje do tej chwili */
+let pumpEnd = -60;             /* koniec ostatniej pracy: 60 s przerwy jak w flora_pump */
+let dayMl = 120;
+let still = process.argv.includes("--stoi");   /* bez jazdy po okregu, utyku i pustego zbiornika */
+let ota = -1;                  /* postep aktualizacji [%], -1 = brak */
+const ML_S = 4.2;
 
 c.on("connect", () => {
   console.log("fake-robot: polaczony z", url, "prefiks", base);
@@ -46,7 +54,7 @@ c.on("connect", () => {
   pub("config_tags/3", { x_mm: -500, y_mm: 0 }, true);
   pub("config_seek", { area: [-1000, -2500, 4000, 2500] }, true);
   pub("config_nav", { cam_x_mm: 100, cam_y_mm: 0, cam_yaw_deg: -1.6, cam_h_mm: 830, tag_h_mm: 400 }, true);
-  pub("config_auto", { guard_en: 1, pilot_en: 1, water_en: 1, mission_en: 0, sleep_en: 0, mdd_key_en: 1 }, true);
+  pub("config_auto", auto, true);
   pub("config_guard", { guard_mask: 31, g_front_mm: 350, g_rear_mm: 300, g_tilt_deg: 20, g_v_stop: 11.8 }, true);
   pub("config_pilot", { p_vmax: 120, p_wmax: 25, p_tol_mm: 60, p_scan_stop: 0, p_scan_sigma: 0, p_scan_step: 50,
     p_scan_dwell: 7, p_avoid_n: 4, p_avoid_mm: 700 }, true);
@@ -57,7 +65,7 @@ c.on("connect", () => {
     pid_acc: 600, pid_vmax: 400 }, true);
   pub("config", { wifi_ssid: "sim-wifi", mqtt_uri: "mqtt://localhost:18830", mqtt_user: "", soil_dry: 2600, soil_wet: 1200 }, true);
   pub("config_cal", { pump_ml_s: 4.2, ina_shunt: 0.002, ina_shunt_active: 0.002 }, true);
-  pub("tele/ota", { state: "idle", running: "hub-v1.4.0", pct: 0 }, true);
+  pub("tele/ota", { state: "idle", current: "hub-v1.4.0", to: "", err: "", pct: 0 }, true);
   pub("head/level_cal", { lvl_status: 0, step: 0, meas_pitch_deg: 1.2, meas_roll_deg: -0.4, off_pitch_deg: 1.1,
     off_roll_deg: -0.5 }, true);
   pub("head/mag_cal", { cal_status: 0, sectors: 12, samples: 480, off_x_ut: 3.1, off_y_ut: -7.2, off_z_ut: -40,
@@ -74,6 +82,21 @@ c.on("message", (topic, buf) => {
     if (Number.isFinite(x) && Number.isFinite(y)) goto = { x: x!, y: y! }; else res = "ESP_ERR_INVALID_ARG";
   } else if (cmd === "mast") mastOn = arg === "on";
   else if (cmd === "pose_reset") pose = { x: 0, y: 0, th: 0 };
+  else if (cmd.startsWith("config/") && cmd.slice(7) in auto) {
+    if (arg === "0" || arg === "1") { auto[cmd.slice(7)] = Number(arg); pub("config_auto", auto, true); }
+    else res = "ESP_ERR_INVALID_ARG";
+  } else if (cmd === "mission") {
+    if (arg === "stop") { auto.mission_en = 0; pub("config_auto", auto, true); }
+    else if (!auto.mission_en) res = "ESP_ERR_NOT_ALLOWED";
+  } else if (cmd === "pump") {
+    if (arg === "off") { if (t < pumpUntil) { pumpUntil = t; pumpEnd = t; } }
+    else {
+      const ms = arg === "on" ? 10000 : arg.startsWith("ml ") ? Number(arg.slice(3)) / ML_S * 1000 : Number(arg);
+      if (!(ms > 0)) res = "ESP_ERR_INVALID_ARG";
+      else if (t < pumpUntil || t - pumpEnd < 60) res = "ESP_ERR_INVALID_STATE";
+      else { pumpUntil = t + Math.min(ms, 10000) / 1000; pumpEnd = pumpUntil; dayMl += Math.min(ms, 10000) / 1000 * ML_S; }
+    }
+  } else if (cmd === "ota") ota = 0;
   console.log("cmd/" + cmd, JSON.stringify(arg), "->", res);
   pub("ack/" + cmd, res);
 });
@@ -91,15 +114,15 @@ setInterval(() => {
     const err = ((Math.atan2(dy, dx) * 180 / Math.PI - pose.th + 540) % 360) - 180;
     if (dist < 50) goto = null;
     else { w = Math.max(-60, Math.min(60, err * 2)); v = Math.abs(err) < 20 ? Math.min(250, dist) : 0; }
-  } else {
+  } else if (!still) {
     v = 200; w = 360 / 60;   /* okrag w minute */
   }
   pose.th = (pose.th + w * DT + 360) % 360;
   pose.x += v * DT * Math.cos(pose.th * Math.PI / 180);
   pose.y += v * DT * Math.sin(pose.th * Math.PI / 180);
   const vl = v - w * 3.4, vr = v + w * 3.4;
-  const stall = t % 120 > 100 && t % 120 < 106 ? "left" : "none";
-  const tank = t % 90 > 70 ? false : true;
+  const stall = !still && t % 120 > 100 && t % 120 < 106 ? "left" : "none";
+  const tank = still || t % 90 <= 70;
 
   /* 10 Hz */
   pub("head/attitude", { hdg_deg: r1((90 - pose.th + 360 + noise(1)) % 360, 2), sigma_deg: 2.1, rate_dps: r1(w, 2),
@@ -117,7 +140,7 @@ setInterval(() => {
     const near = 400 + 300 * Math.sin(t / 5);
     pub("tele/sonar", { mm_a: r1(near + 50, 0), mm_b: 2100, mm_c: null, near_a: r1(near, 0), near_b: 2050, near_c: null,
       st_a: "ok", st_b: "ok", st_c: "echo", sonar_sel: "all", sound_m_s: 343.2 });
-    pub("tele/safety", { en: true, fwd: near > 300, rev: true, turn: true, auto: true, limit: 1,
+    pub("tele/safety", { en: !!auto.guard_en, fwd: !auto.guard_en || near > 300, rev: true, turn: true, auto: true, limit: 1,
       reasons: 0, front_mm: r1(near, 0), rear_mm: null });
     if (mastOn) {
       const cm = Array.from({ length: 16 }, (_, i) =>
@@ -130,15 +153,22 @@ setInterval(() => {
 
   /* 1 Hz */
   if (Math.round(t * 10) % 10 === 0) {
+    if (ota >= 0) {
+      ota += 10;
+      pub("tele/ota", ota <= 100 ? { state: "downloading", to: "hub-v1.5.0", pct: ota, err: "", current: "hub-v1.4.0" }
+        : { state: "idle", to: "", pct: 0, err: "", current: "hub-v1.5.0" }, true);
+      if (ota > 100) ota = -1;
+    }
     const v_ = 13.1 - (t % 600) / 600;
     pub("tele/power", { v: r1(v_ + noise(0.02), 3), a: r1(0.8 + Math.abs(v) / 400 + noise(0.05), 3), w: r1(v_ * 1.1, 2) });
     pub("tele/energy", { mode: v_ < 12.3 ? "save" : "normal", v_filt: r1(v_, 2), drive: true, water: true,
       sleep_s: 0, sleep_en: false, awake_s: Math.round(t) });
     pub("tele/soil", { raw: 2100, mv: 1690, pct: r1(42 + 5 * Math.sin(t / 30)) });
     pub("tele/water", { present: tank, pin: tank });
-    pub("tele/water", { state: tank ? "ok" : "no_water", fault: "none", median_pct: 41.5, day_ml: 120, remaining_ml: 380 });
+    pub("tele/water", { state: !auto.water_en ? "off" : tank ? "ok" : "no_water", fault: "none", median_pct: 41.5,
+      day_ml: r1(dayMl), remaining_ml: r1(500 - dayMl) });
     pub("tele/mast", { on: mastOn });
-    pub("tele/mission", { state: "idle", fault: "none", shade: false, day: true, lux: 12000, lux_ref: 11000,
+    pub("tele/mission", { state: auto.mission_en ? "dwell" : "idle", fault: "none", shade: false, day: true, lux: 12000, lux_ref: 11000,
       contrast: 0.2, shade_s: 0, wait_s: 0, probe: 0 });
     pub("tele/pilot", { state: goto ? "drive" : "idle", fail: "none",
       dist_mm: goto ? r1(Math.hypot(goto.x - pose.x, goto.y - pose.y), 0) : 0, err_deg: 0, v_l: vl, v_r: vr,
@@ -150,7 +180,7 @@ setInterval(() => {
         hdg_sigma_deg: 2.4, mag_cal_ok: true, mag_disturbed: t % 200 > 180, mag_collecting: false, dist_cause: 0 });
       pub("head/sun", { az_deg: 180, el_deg: 20, lux: [900, 1200, 800, 1000], valid: true });
     }
-    pub("tele/pump", { running: false, remaining_ms: 0, doses: 3, total_ms: 36000, window_ms: 0,
+    pub("tele/pump", { running: t < pumpUntil, remaining_ms: r1(Math.max(0, pumpUntil - t) * 1000, 0), doses: 3, total_ms: 36000, window_ms: 0,
       refused_interval: 0, refused_limit: 0, refused_dry: 0, last: "auto" });
     pub("tele/temp", { c: [24.5 + noise(0.1)], err: 0, rescan: 0 });
     pub("tele/nav_sun", { utc_ok: true, gate: 4, sun_vs_mag_deg: 12.5, seen: 40, gated: 12, att_age_ms: 30,

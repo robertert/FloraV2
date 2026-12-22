@@ -1,0 +1,9 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": { "@flora/core": ["../../packages/core/src/index.ts"] }
+  },
+  "include": ["src", "expo-env.d.ts", ".expo/types/**/*.ts"]
+}

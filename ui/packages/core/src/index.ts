@@ -7,4 +7,6 @@ export * from "./overview";
 export * from "./alerts";
 export * from "./drive";
 export * from "./connection";
+export * from "./command";
+export * from "./stop";
 export * from "./series";

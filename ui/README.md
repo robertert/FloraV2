@@ -1,10 +1,11 @@
-# ui - panel WWW i (docelowo) apka na iPhone'a
+# ui - panel WWW i apka na iPhone'a
 
 Plan i etapy: [`docs/PLAN_PANELU.md`](../docs/PLAN_PANELU.md).
 
 ```
 packages/core/   wspolny rdzen TS: typy tematow MQTT, store, mapa, kafelki, uwagi, dead-man jazdy
 apps/panel/      panel WWW (Vite + React)
+apps/mobile/     apka na iPhone'a (Expo SDK 58), osobne node_modules
 tools/           symulator robota do pracy bez sprzetu
 ```
 
@@ -22,11 +23,24 @@ npm run build       # apps/panel/dist - statyczne pliki dla Caddy
 Z prawdziwym robotem: broker jak dotad (`mosquitto -c tools/dashboard/mosquitto.conf`
 z korzenia repo), panel sam laczy sie z `ws://<host>:9001`.
 
+## Apka na iPhone'a
+
+```sh
+cd ui/apps/mobile
+npm install
+npm run ios         # symulator iPhone'a (Xcode)
+npm start           # telefon: Expo Go dla SDK 58, kod QR z terminala
+npm run typecheck   # osobno, bo apka jest poza workspaces
+```
+
+Logowanie jak w panelu. Bez robota: serwer `ws://localhost:19001` (na telefonie IP
+Maca i `listener` w mosquitto-sim.conf bez 127.0.0.1), prefiks `sim/robot1`, pusty login.
+
 ## Bez robota: symulator
 
 ```sh
 mosquitto -c tools/mosquitto-sim.conf    # terminal 1, z katalogu ui/
-npm run fake                             # terminal 2
+npm run fake                             # terminal 2 (-- --stoi: stoi i czeka na komendy)
 npm run dev                              # terminal 3
 ```
 

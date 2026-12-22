@@ -271,7 +271,7 @@ hub/            body firmware (ESP-IDF application)
 node/           mast head firmware
 tagcam/         obstacle camera firmware
 components/     shared components: pure C algorithms and drivers
-ui/             web control panel (Vite + React) and shared TS core
+ui/             web control panel (Vite + React), iPhone app (Expo) and shared TS core
 tools/
   dashboard/    local Mosquitto config for the Mac broker
   server/       Docker backend and deployment

@@ -104,9 +104,20 @@ z nastepnym tagiem `server-v*`.
   `docs/PRZEWODNIK.md` (uruchomienie lokalne: `npm run dev`), `docs/ARCHITEKTURA.md` 13.1, `README.md`.
 
 ### Etap 4: apka iPhone przez MQTT
+- Projekt funkcjonalny i makieta: [`APKA_PROJEKT.md`](APKA_PROJEKT.md) (zatwierdzone 22.12.2026).
 - `ui/apps/mobile` (Expo, dev build, EAS -> TestFlight).
-- Najpierw spike: mqtt.js po WSS w React Native (polyfille `buffer`/`url`);
-  jesli sprawia klopot, cienki adapter w `core/connection.ts` na inny klient.
+- Tryb serwisowy, Robot, STOP, Jazda, Podlewanie, Ustawienia - ZROBIONE (22.12.2026),
+  sprawdzone w symulatorze iPhone'a z udawanym robotem. Zostaje: proba na telefonie
+  z prawdziwym robotem, siec WiFi (wymaga zmiany w firmware), mapa, TestFlight.
+- Apka jest POZA npm workspaces (wlasny `package-lock.json`): Expo wymaga dokladnie
+  swojej wersji Reacta. Wspolny kod bierze ze zrodel `packages/core` (`metro.config.js`).
+- Spike mqtt.js w React Native - ZROBIONE (22.12.2026), dziala bez polyfilli
+  i bez zmian w `core`: mqtt.js 5.18, Expo SDK 58, RN 0.88, Hermes, symulator
+  iPhone 17. Sprawdzone: `ws`, `wss` z loginem, zle haslo (blad, bez ponawiania),
+  telemetria, UTF-8, komenda z ack, dead-man, powrot po restarcie brokera (ok. 2 s).
+  Stop jazdy podpiac pod `AppState` rozne od `active` (juz `inactive`, nie dopiero
+  `background`). Do sprawdzenia na prawdziwym iPhonie: polaczenie po dluzszym
+  uspieniu i zmianie sieci WiFi/LTE, prawdziwy serwer.
 - Ekrany: Polaczenie (broker, login; haslo w `expo-secure-store`), Status (kafelki
   i uwagi z `core`, przyciski awaryjne jak w panelu), Jazda (joystick dotykowy
   albo przyciski z dead-manem z `core/drive.ts`, STOP zawsze
@@ -114,6 +125,10 @@ z nastepnym tagiem `server-v*`.
   `cmd/config/wifi_ssid`, `wifi_pass`, `mqtt_uri`... obslugiwane w `hub/main/hub_config.c`).
 
 ### Etap 5: firmware, BLE na bryle i siec glowicy
+- **Zmiana zalozen (22.12.2026):** docelowo robota uruchamia klient, wiec podaje tylko
+  WiFi, bez wkompilowanej sieci i bez wspolnego loginu `robot1`. Stany, przycisk resetu,
+  dane z produkcji i kolejnosc prac: [`PIERWSZE_URUCHOMIENIE.md`](PIERWSZE_URUCHOMIENIE.md).
+  Tam, gdzie punkty nizej mowia inaczej, wazniejszy jest tamten dokument.
 - `hub/main/hub_ble.c` (NimBLE; partycje ota_0/ota_1 po 3 MB maja juz zapas na BLE,
   `hub/partitions.csv`). Wlaczane, gdy brak WiFi/brokera dluzej niz N s
   oraz przez pierwsze minuty po starcie.

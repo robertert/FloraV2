@@ -259,9 +259,8 @@
  * Inklinacja magnetyczna miejsca pracy [st], dodatnia. Z niej kalibracja
  * wylicza pionowe przesuniecie zera magnetometru (flora_magcal.h).
  * Musi byc dokladna do ~0,5 st: 1 st bledu to ~2 st kursu na 10 st
- * pochylosci. TYMCZASOWO Krakow - podmienic na wartosc z kalkulatora
- * NOAA (https://www.ngdc.noaa.gov/geomag/calculators/magcalc.shtml,
- * pole "Inclination") dla wspolrzednych ogrodu, jak deklinacje w bryle.
+ * pochylosci. Wartosc z modelu WMM2025 dla wspolrzednych ogrodu
+ * (50,04 N, 18,79 E; te same co w bryle): 66,53 st na XII 2026.
  */
 #define FLORA_HEAD_MAG_INCL_DEG  66.5f
 /* Poziom akcelerometru: przekrzywienie plytki wzgledem masztu [st]. */

@@ -39,17 +39,17 @@ export function activityTile(d: TopicData, status?: string): Tile {
 
   if (pi && (pi.state === "turn" || pi.state === "drive" || pi.state === "final")) {
     big = label(PILOT_PL, pi.state);
-    if (isNum(pi.dist_mm)) notes.push("zostalo " + distText(pi.dist_mm));
-    if (pi.detour) notes.push("objezdza przeszkode");
+    if (isNum(pi.dist_mm)) notes.push("zostało " + distText(pi.dist_mm));
+    if (pi.detour) notes.push("objeżdża przeszkodę");
   } else if (mi && mi.state && mi.state !== "idle") {
     big = label(MISSION_PL, mi.state);
     level = mi.state === "fault" ? "bad" : mi.state === "low_batt" ? "warn" : "";
-    if (mi.fault && mi.fault !== "none") notes.push("powod: " + label(MISSION_FAULT_PL, mi.fault));
+    if (mi.fault && mi.fault !== "none") notes.push("powód: " + label(MISSION_FAULT_PL, mi.fault));
   } else if (dr && (Math.abs(dr.v_l_mm_s) > MOVING_MM_S || Math.abs(dr.v_r_mm_s) > MOVING_MM_S)) {
-    big = "jedzie recznie";
+    big = "jedzie ręcznie";
   }
   if (pi && pi.state === "failed") notes.push("ostatni cel: " + label(PILOT_FAIL_PL, pi.fail));
-  if (dr && dr.stall && dr.stall !== "none") { big = "utyk kola"; level = "bad"; }
+  if (dr && dr.stall && dr.stall !== "none") { big = "utyk koła"; level = "bad"; }
   if (status && status !== "online") { big = "offline"; level = "bad"; }
   if (dr && isNum(dr.v_l_mm_s) && isNum(dr.v_r_mm_s)) {
     notes.push((Math.abs(dr.v_l_mm_s + dr.v_r_mm_s) / 2000).toFixed(2) + " m/s");
@@ -88,7 +88,7 @@ export function waterTile(d: TopicData): Tile {
   else if (w.present === false) { t.big = "zbiornik pusty"; t.level = "bad"; }
   t.sub = nonEmpty(
     w.state && "podlewanie: " + label(WATER_PL, w.state),
-    isNum(w.day_ml) && w.day_ml > 0 && "dzis " + w.day_ml.toFixed(0) + " ml",
+    isNum(w.day_ml) && w.day_ml > 0 && "dziś " + w.day_ml.toFixed(0) + " ml",
   );
   return t;
 }
@@ -99,7 +99,7 @@ export function weatherTile(d: TopicData): Tile {
   return {
     big: wx.t_c.toFixed(1), unit: "°C",
     sub: nonEmpty(
-      isNum(wx.rh_pct) && "wilgotnosc " + wx.rh_pct.toFixed(0) + "%",
+      isNum(wx.rh_pct) && "wilgotność " + wx.rh_pct.toFixed(0) + "%",
       isNum(wx.p_hpa) && wx.p_hpa.toFixed(0) + " hPa",
     ),
     level: "",
@@ -111,13 +111,13 @@ export function headingTile(d: TopicData): HeadingTile {
   const at = d["head/attitude"], mg = d["head/mag"];
   if (!at || !isNum(at.hdg_deg)) return { ...empty(), deg: null };
   const h = ((at.hdg_deg % 360) + 360) % 360;
-  const magNote = mg?.mag_cal_ok === false ? "kurs wzgledny (kompas bez kalibracji)"
-    : mg?.mag_disturbed ? "kompas zaklocony" : "";
+  const magNote = mg?.mag_cal_ok === false ? "kurs względny (kompas bez kalibracji)"
+    : mg?.mag_disturbed ? "kompas zakłócony" : "";
   return {
     big: h.toFixed(0) + "°", unit: compassPoint(h), deg: h,
     sub: nonEmpty(
       isNum(at.pitch_deg) && isNum(at.roll_deg) &&
-        "pochylenie " + at.pitch_deg.toFixed(0) + "°, przechyl " + at.roll_deg.toFixed(0) + "°",
+        "pochylenie " + at.pitch_deg.toFixed(0) + "°, przechył " + at.roll_deg.toFixed(0) + "°",
       magNote,
     ),
     level: magNote ? "warn" : "",
@@ -157,7 +157,7 @@ export function obstacleTile(d: TopicData): ObstacleTile {
   if (near !== null) {
     return {
       big: distText(near), sectors,
-      sub: nonEmpty("najblizej: " + src, blocked),
+      sub: nonEmpty("najbliżej: " + src, blocked),
       level: near < OBSTACLE_BAD_MM ? "bad" : near < OBSTACLE_WARN_MM ? "warn" : "",
     };
   }

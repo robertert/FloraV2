@@ -19,7 +19,7 @@ export interface TeleEnergy {
   sleep_s: number; sleep_en: boolean; awake_s: number;
 }
 
-/** hub_telemetry.c; stall = "none" albo nazwa kola */
+/** hub_telemetry.c; stall = "none" | "left" | "right" (kolo stoi) | "current" (przeciazenie) */
 export interface TeleDrive {
   pwr_l: number; pwr_r: number; cnt_l: number; cnt_r: number; mm_l: number; mm_r: number;
   v_l_mm_s: number; v_r_mm_s: number; stall: string;
@@ -142,6 +142,14 @@ export const AUTO_SWITCHES = ["guard_en", "pilot_en", "water_en", "mission_en", 
 export type AutoSwitch = (typeof AUTO_SWITCHES)[number];
 export type ConfigAuto = Partial<Record<AutoSwitch, number>>;
 
+/** hub_autocfg.c - progi podlewania (retain) */
+export interface ConfigWater {
+  w_dry?: number; w_wet?: number; w_dose_ml?: number; w_soak_s?: number; w_day_ml?: number;
+}
+
+/** hub_config.c - kalibracje (retain); pump_ml_s = 0 bez kalibracji pompki */
+export interface ConfigCal { pump_ml_s?: number; ina_shunt?: number; ina_shunt_active?: number }
+
 /** hub_config.c - parametry napedu (retain) */
 export interface ConfigDrive {
   drive_mode?: "pwm" | "pid";
@@ -150,8 +158,8 @@ export interface ConfigDrive {
   [k: string]: unknown;
 }
 
-/** hub_ota.c / glowica - stan aktualizacji */
-export interface OtaStatus { state?: string; pct?: number; [k: string]: unknown }
+/** flora_ota.c - stan aktualizacji */
+export interface OtaStatus { state?: string; pct?: number; to?: string; err?: string; current?: string; [k: string]: unknown }
 
 /** tele/log i head/log */
 export interface LogLine { lvl: "E" | "W" | "I" | "D" | "V"; t_ms: number; tag?: string; msg: string }
@@ -182,6 +190,8 @@ export interface TopicMap {
   "config_nav": ConfigNav;
   "config_auto": ConfigAuto;
   "config_drive": ConfigDrive;
+  "config_water": ConfigWater;
+  "config_cal": ConfigCal;
   "tele/ota": OtaStatus;
   "head/ota": OtaStatus;
 }

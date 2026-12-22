@@ -5,25 +5,33 @@
  * w firmware nie znikal z ekranu.
  */
 export const PILOT_PL: Record<string, string> = {
-  idle: "czeka", turn: "obraca sie do celu", drive: "jedzie do celu",
-  final: "dojezdza do celu", done: "dojechal", failed: "nie dojechal",
+  idle: "czeka", turn: "obraca się do celu", drive: "jedzie do celu",
+  final: "dojeżdża do celu", done: "dojechał", failed: "nie dojechał",
 };
 export const PILOT_FAIL_PL: Record<string, string> = {
-  no_progress: "brak postepu", timeout: "za dlugo", cancelled: "przerwane", blocked: "przeszkoda",
+  no_progress: "brak postępu", timeout: "za długo", cancelled: "przerwane", blocked: "przeszkoda",
 };
 export const MISSION_PL: Record<string, string> = {
   idle: "czeka", dwell: "stoi na miejscu", seek_move: "szuka miejsca",
-  seek_measure: "mierzy swiatlo", water: "podlewa", low_batt: "slaba bateria",
+  seek_measure: "mierzy światło", water: "podlewa", low_batt: "słaba bateria",
   hold: "wstrzymany", fault: "awaria misji",
 };
-export const MISSION_FAULT_PL: Record<string, string> = { stall: "utyk kola", blocked: "przeszkoda" };
+export const MISSION_FAULT_PL: Record<string, string> = { stall: "utyk koła", blocked: "przeszkoda" };
+/** tele/drive.stall */
+export const STALL_PL: Record<string, string> = {
+  left: "lewe koło stoi mimo napędu", right: "prawe koło stoi mimo napędu", current: "silniki przeciążone",
+};
 export const WATER_PL: Record<string, string> = {
-  ok: "gleba wilgotna", dry: "sucho", dosing: "podlewa", soak: "woda wsiaka",
+  ok: "gleba wilgotna", dry: "sucho", dosing: "podlewa", soak: "woda wsiąka",
   no_water: "brak wody", limit: "limit dzienny", no_sensor: "brak czujnika gleby",
-  fault: "awaria", off: "wylaczone", no_cal: "gleba bez kalibracji",
+  fault: "awaria", off: "wyłączone", no_cal: "gleba bez kalibracji",
+};
+/** tele/water.fault */
+export const WATER_FAULT_PL: Record<string, string> = {
+  no_rise: "gleba nie reaguje na wodę", pump: "pompka",
 };
 export const ENERGY_PL: Record<string, string> = {
-  normal: "normalny", save: "oszczedny", survival: "przetrwanie",
+  normal: "normalny", save: "oszczędny", survival: "przetrwanie",
 };
 
 export const label = (map: Record<string, string>, key: string | undefined | null): string =>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
-  sectorKind, soilTile, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+  sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
 
 describe("store", () => {
@@ -58,10 +58,10 @@ describe("kafelki", () => {
       "tele/pilot": { state: "drive", fail: "none", dist_mm: 1200, detour: 0 },
       "tele/drive": { v_l_mm_s: 100, v_r_mm_s: 100, stall: "left" },
     } as never;
-    expect(activityTile(d)).toMatchObject({ big: "utyk kola", level: "bad" });
+    expect(activityTile(d)).toMatchObject({ big: "utyk koła", level: "bad" });
     expect(activityTile(d, "offline")).toMatchObject({ big: "offline", level: "bad" });
     const ok = { "tele/pilot": { state: "drive", dist_mm: 1200, detour: 1 } } as never;
-    expect(activityTile(ok).sub).toEqual(["zostalo 1.2 m", "objezdza przeszkode"]);
+    expect(activityTile(ok).sub).toEqual(["zostało 1.2 m", "objeżdża przeszkodę"]);
   });
 
   it("nieznany stan misji pokazuje sie surowo", () => {
@@ -75,7 +75,7 @@ describe("kafelki", () => {
 
   it("woda: zbiornik i podlewanie", () => {
     expect(waterTile({ "tele/water": { present: false, state: "dosing", day_ml: 50 } }))
-      .toEqual({ big: "zbiornik pusty", level: "bad", sub: ["podlewanie: podlewa", "dzis 50 ml"] });
+      .toEqual({ big: "zbiornik pusty", level: "bad", sub: ["podlewanie: podlewa", "dziś 50 ml"] });
   });
 
   it("przeszkody: kamera blizej niz dalmierz, 0 i 254 to nie przeszkoda", () => {
@@ -86,7 +86,7 @@ describe("kafelki", () => {
       "head/obstacles": { fov_deg: 60, valid: true, cm },
     } as never);
     expect(t).toMatchObject({ big: "25 cm", level: "bad" });
-    expect(t.sub[0]).toBe("najblizej: kamera");
+    expect(t.sub[0]).toBe("najbliżej: kamera");
     expect(t.sectors[3]).toBe("unknown");
     expect(t.sectors[0]).toBe("clear");
     expect(sectorKind(25, false)).toBe("unknown");
@@ -116,7 +116,7 @@ describe("uwagi", () => {
     expect(a[2]!.text).toContain("glowica");
   });
   it("brak brokera", () => {
-    expect(alerts({ data: {}, connected: false })[0]!.text).toBe("brak polaczenia z brokerem");
+    expect(alerts({ data: {}, connected: false })[0]!.text).toBe("brak połączenia z brokerem");
   });
 });
 
@@ -209,5 +209,66 @@ describe("serie", () => {
     expect(s.get("tele/power:a")).toBeUndefined();
     s.clear("tele/power");
     expect(s.get("tele/power:v")).toBeUndefined();
+  });
+});
+
+/** Polaczenie na niby: zapisuje komendy, reply decyduje o ack. */
+function fakeConn(reply: (cmd: string) => string | null, connected = true) {
+  const subs = new Set<(rel: string, text: string) => void>();
+  const sent: string[] = [];
+  return {
+    sent, connected,
+    send(cmd: string, p: string | number = "") {
+      sent.push(cmd + " " + p);
+      const r = reply(cmd);
+      if (r !== null) queueMicrotask(() => { for (const s of [...subs]) s("ack/" + cmd, r); });
+    },
+    onRaw(cb: (rel: string, text: string) => void) { subs.add(cb); return () => subs.delete(cb); },
+    get listeners() { return subs.size; },
+  };
+}
+
+describe("komendy z potwierdzeniem", () => {
+  it("ok, odmowa, brak odpowiedzi, offline", async () => {
+    const c = fakeConn((cmd) => (cmd === "pump" ? "ok" : cmd === "mission" ? "ESP_ERR_NOT_ALLOWED" : null));
+    expect(await command(c, "pump", "off")).toEqual({ ok: true });
+    const refused = await command(c, "mission", "seek");
+    expect(refused).toEqual({ ok: false, why: "refused", code: "ESP_ERR_NOT_ALLOWED" });
+    expect(failText(refused)).toContain("wyłączona");
+    expect(await command(c, "mast", "on", 20)).toEqual({ ok: false, why: "timeout" });
+    expect(c.listeners).toBe(0);
+    const off = fakeConn(() => "ok", false);
+    expect(await command(off, "pump", "off")).toEqual({ ok: false, why: "offline" });
+    expect(off.sent).toEqual([]);
+  });
+});
+
+describe("STOP", () => {
+  const drive = (log: string[]) => ({ stop: () => { log.push("drive stop"); } });
+
+  it("wylacza tylko to, co dziala, i naped zawsze pierwszy", async () => {
+    const c = fakeConn(() => "ok");
+    const r = await stopAll(c, drive(c.sent), {
+      "config_auto": { mission_en: 1, water_en: 1 }, "tele/water": { state: "dosing" },
+    });
+    expect(c.sent).toEqual(["drive stop", "mission stop", "config/water_en 0", "pump off"]);
+    expect(r).toEqual({ delivered: true, disabled: ["mission_en", "water_en"], failed: [] });
+  });
+
+  it("nie rusza podlewania, ktore nie dawkuje, ani wylaczonej misji", () => {
+    expect(stopPlan({ "config_auto": { mission_en: 0, water_en: 1 }, "tele/water": { state: "ok" } }).map((p) => p.cmd))
+      .toEqual(["pump"]);
+  });
+
+  it("nieznany stan misji = tez ja zatrzymuje", () => {
+    expect(stopPlan({}).map((p) => p.cmd)).toEqual(["mission", "pump"]);
+  });
+
+  it("brak odpowiedzi to nie dostarczenie, odmowa pompki tak", async () => {
+    const dead = fakeConn(() => null, false);
+    expect((await stopAll(dead, drive([]), {})).delivered).toBe(false);
+    const refuse = fakeConn(() => "ESP_ERR_INVALID_STATE");
+    expect(await stopAll(refuse, drive([]), { "config_auto": { mission_en: 0 } }))
+      .toEqual({ delivered: true, disabled: [], failed: ["pump"] });
   });
 });

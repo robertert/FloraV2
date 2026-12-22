@@ -291,7 +291,7 @@ hub/               firmware bryły (projekt ESP-IDF)
 node/              firmware głowicy (projekt ESP-IDF)
 tagcam/            firmware modułu kamery przeszkód (projekt ESP-IDF)
 schemat/           KiCad: schematy, PCB, gerbery
-ui/                panel WWW (React) i wspólny rdzeń TS dla przyszłej apki
+ui/                panel WWW (React), apka na iPhone'a (Expo) i wspólny rdzeń TS
 tools/
   dashboard/       mosquitto.conf - lokalny broker na Macu
   server/          konfiguracja serwera: Docker, Caddy, Mosquitto, CI
@@ -1516,6 +1516,8 @@ na iPhone'a: `docs/PLAN_PANELU.md`.
   (wszystko surowo). Sterowanie z boku (strzałki, spacja = STOP, dead-man).
   Komendy ruszające robotem wymagają podwójnego kliknięcia. Układ
   responsywny (telefon).
+- `ui/apps/mobile` - apka na iPhone'a (Expo): stan robota, jazda, podlewanie,
+  ustawienia i STOP na każdym ekranie. Opis: `APKA_PROJEKT.md`.
 - `ui/tools/fake-robot.ts` - symulator robota na osobnym brokerze
   (`ui/tools/mosquitto-sim.conf`, porty 18830/19001, prefiks `sim/`), żeby
   udawane dane nie trafiły do telemetrii.

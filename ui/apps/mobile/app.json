@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Flora",
+    "slug": "flora",
+    "version": "0.1.0",
+    "scheme": "flora",
+    "platforms": ["ios"],
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.robertert.flora",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Do połączenia z robotem przez lokalny serwer w Twojej sieci.",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    },
+    "plugins": ["expo-router", "expo-secure-store", "expo-status-bar"],
+    "experiments": { "typedRoutes": true }
+  }
+}
