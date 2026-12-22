@@ -60,6 +60,7 @@ export async function logOut(): Promise<void> {
   flora.drive.stop();
   flora.conn.disconnect();
   await SecureStore.deleteItemAsync(KEY);
+  flora.map.reset();
   flora.store.setState({ data: {}, lastSeen: {}, logs: [], status: undefined, headStatus: undefined, lastAck: undefined });
   session.setState({ account: null });
 }

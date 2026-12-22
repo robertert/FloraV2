@@ -131,7 +131,10 @@ export default function Robot() {
           <Cell name="Pogoda" tile={weatherTile(d)} topic="head/weather" seen={s.lastSeen} now={s.now} online={online} edge={[false, false]} />
         </View>
       </Card>
-      <Btn kind="tint" label="Podlewanie" icon={<Icon name="drop" color={c.green} />} onPress={() => router.push("/podlewanie")} />
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Btn kind="tint" style={{ flex: 1 }} label="Podlewanie" icon={<Icon name="drop" color={c.green} />} onPress={() => router.push("/podlewanie")} />
+        <Btn kind="tint" style={{ flex: 1 }} label="Mapa" icon={<Icon name="map" color={c.green} />} onPress={() => router.push("/mapa")} />
+      </View>
     </Screen>
   );
 }

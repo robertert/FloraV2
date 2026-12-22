@@ -1516,8 +1516,8 @@ na iPhone'a: `docs/PLAN_PANELU.md`.
   (wszystko surowo). Sterowanie z boku (strzałki, spacja = STOP, dead-man).
   Komendy ruszające robotem wymagają podwójnego kliknięcia. Układ
   responsywny (telefon).
-- `ui/apps/mobile` - apka na iPhone'a (Expo): stan robota, jazda, podlewanie,
-  ustawienia i STOP na każdym ekranie. Opis: `APKA_PROJEKT.md`.
+- `ui/apps/mobile` - apka na iPhone'a (Expo): stan robota, mapa z jazdą do punktu,
+  jazda ręczna, podlewanie, ustawienia i STOP na każdym ekranie. Opis: `APKA_PROJEKT.md`.
 - `ui/tools/fake-robot.ts` - symulator robota na osobnym brokerze
   (`ui/tools/mosquitto-sim.conf`, porty 18830/19001, prefiks `sim/`), żeby
   udawane dane nie trafiły do telemetrii.

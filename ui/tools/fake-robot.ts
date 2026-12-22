@@ -36,6 +36,8 @@ let manualUntil = 0;
 let goto: { x: number; y: number } | null = null;
 let pose = { x: 0, y: 0, th: 0 };
 let mastOn = true;
+const AREA = [-1000, -2500, 4000, 2500];
+let pilotEnd = "idle";         /* stan pilota po zakonczeniu jazdy */
 const auto: Record<string, number> = { guard_en: 1, pilot_en: 1, water_en: 1, mission_en: 0, sleep_en: 0, mdd_key_en: 1 };
 let pumpUntil = 0;             /* pompka pracuje do tej chwili */
 let pumpEnd = -60;             /* koniec ostatniej pracy: 60 s przerwy jak w flora_pump */
@@ -52,7 +54,7 @@ c.on("connect", () => {
   pub("config_tags/1", { x_mm: 3000, y_mm: 1500 }, true);
   pub("config_tags/2", { x_mm: 3000, y_mm: -1500 }, true);
   pub("config_tags/3", { x_mm: -500, y_mm: 0 }, true);
-  pub("config_seek", { area: [-1000, -2500, 4000, 2500] }, true);
+  pub("config_seek", { area: AREA, area_src: "manual" }, true);
   pub("config_nav", { cam_x_mm: 100, cam_y_mm: 0, cam_yaw_deg: -1.6, cam_h_mm: 830, tag_h_mm: 400 }, true);
   pub("config_auto", auto, true);
   pub("config_guard", { guard_mask: 31, g_front_mm: 350, g_rear_mm: 300, g_tilt_deg: 20, g_v_stop: 11.8 }, true);
@@ -77,9 +79,13 @@ c.on("message", (topic, buf) => {
   const arg = buf.toString().trim();
   let res = "ok";
   if (cmd === "drive") { manual = arg === "stop" ? null : arg; manualUntil = t + 1.5; goto = null; }
+  else if (cmd === "goto" && arg === "stop") goto = null;
   else if (cmd === "goto") {
     const [x, y] = arg.split(/\s+/).map(Number);
-    if (Number.isFinite(x) && Number.isFinite(y)) goto = { x: x!, y: y! }; else res = "ESP_ERR_INVALID_ARG";
+    const m = 400;   /* HUB_AREA_MARGIN_MM */
+    if (!Number.isFinite(x) || !Number.isFinite(y)) res = "ESP_ERR_INVALID_ARG";
+    else if (!auto.pilot_en || x! < AREA[0]! + m || y! < AREA[1]! + m || x! > AREA[2]! - m || y! > AREA[3]! - m) res = "ESP_ERR_NOT_ALLOWED";
+    else { goto = { x: x!, y: y! }; pilotEnd = "idle"; }
   } else if (cmd === "mast") mastOn = arg === "on";
   else if (cmd === "pose_reset") pose = { x: 0, y: 0, th: 0 };
   else if (cmd.startsWith("config/") && cmd.slice(7) in auto) {
@@ -112,7 +118,7 @@ setInterval(() => {
   } else if (goto) {
     const dx = goto.x - pose.x, dy = goto.y - pose.y, dist = Math.hypot(dx, dy);
     const err = ((Math.atan2(dy, dx) * 180 / Math.PI - pose.th + 540) % 360) - 180;
-    if (dist < 50) goto = null;
+    if (dist < 50) { goto = null; pilotEnd = "done"; }
     else { w = Math.max(-60, Math.min(60, err * 2)); v = Math.abs(err) < 20 ? Math.min(250, dist) : 0; }
   } else if (!still) {
     v = 200; w = 360 / 60;   /* okrag w minute */
@@ -170,7 +176,7 @@ setInterval(() => {
     pub("tele/mast", { on: mastOn });
     pub("tele/mission", { state: auto.mission_en ? "dwell" : "idle", fault: "none", shade: false, day: true, lux: 12000, lux_ref: 11000,
       contrast: 0.2, shade_s: 0, wait_s: 0, probe: 0 });
-    pub("tele/pilot", { state: goto ? "drive" : "idle", fail: "none",
+    pub("tele/pilot", { state: goto ? "drive" : pilotEnd, fail: "none",
       dist_mm: goto ? r1(Math.hypot(goto.x - pose.x, goto.y - pose.y), 0) : 0, err_deg: 0, v_l: vl, v_r: vr,
       x_mm: pose.x, y_mm: pose.y, th_deg: pose.th, area_src: "seek", detour: 0, avoids: 0 });
     pub("head/link", { up: mastOn, ok: Math.round(t * 20), sent: Math.round(t * 20), crc: 0, len: 0, ver: 5,

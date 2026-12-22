@@ -9,4 +9,5 @@ export * from "./drive";
 export * from "./connection";
 export * from "./command";
 export * from "./stop";
+export * from "./goto";
 export * from "./series";

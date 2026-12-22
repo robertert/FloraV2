@@ -82,6 +82,11 @@ export class MapModel {
     this.version++;
   }
 
+  /** Inny robot = mapa od zera (cam zostaje domyslna do nastepnego config_nav). */
+  reset(): void {
+    Object.assign(this, new MapModel(), { version: this.version + 1 });
+  }
+
   setTarget(p: Pt | null): void {
     this.target = p;
     this.version++;
@@ -150,6 +155,21 @@ export function zoomAt(v: View, w: number, h: number, px: number, py: number, fa
   const [mx, my] = toMap(v, w, h, px, py);
   const nv = { ...v, ppm: Math.min(PPM_MAX, Math.max(PPM_MIN, v.ppm * factor)) };
   const [nx, ny] = toMap(nv, w, h, px, py);
+  return { ...nv, cx: nv.cx + mx - nx, cy: nv.cy + my - ny };
+}
+
+/**
+ * Dotyk: punkt mapy spod srodka palcow (from) wedruje pod ich nowy srodek (to).
+ * Jeden palec przesuwa, dwa takze skaluja. v = widok z poczatku gestu.
+ */
+export function gestureView(v: View, w: number, h: number, from: [number, number][], to: [number, number][]): View {
+  const mid = (p: [number, number][]): [number, number] =>
+    [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+  const span = (p: [number, number][]) => (p.length < 2 ? 1 : Math.max(1, Math.hypot(p[0]![0] - p[1]![0], p[0]![1] - p[1]![1])));
+  const [fx, fy] = mid(from), [tx, ty] = mid(to);
+  const [mx, my] = toMap(v, w, h, fx, fy);
+  const nv = { ...v, ppm: Math.min(PPM_MAX, Math.max(PPM_MIN, (v.ppm * span(to)) / span(from))) };
+  const [nx, ny] = toMap(nv, w, h, tx, ty);
   return { ...nv, cx: nv.cx + mx - nx, cy: nv.cy + my - ny };
 }
 

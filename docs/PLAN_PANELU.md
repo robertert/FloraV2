@@ -106,9 +106,9 @@ z nastepnym tagiem `server-v*`.
 ### Etap 4: apka iPhone przez MQTT
 - Projekt funkcjonalny i makieta: [`APKA_PROJEKT.md`](APKA_PROJEKT.md) (zatwierdzone 22.12.2026).
 - `ui/apps/mobile` (Expo, dev build, EAS -> TestFlight).
-- Tryb serwisowy, Robot, STOP, Jazda, Podlewanie, Ustawienia - ZROBIONE (22.12.2026),
+- Tryb serwisowy, Robot, STOP, Jazda, Podlewanie, Ustawienia, Mapa - ZROBIONE (22.12.2026),
   sprawdzone w symulatorze iPhone'a z udawanym robotem. Zostaje: proba na telefonie
-  z prawdziwym robotem, siec WiFi (wymaga zmiany w firmware), mapa, TestFlight.
+  z prawdziwym robotem, siec WiFi (wymaga zmiany w firmware), TestFlight.
 - Apka jest POZA npm workspaces (wlasny `package-lock.json`): Expo wymaga dokladnie
   swojej wersji Reacta. Wspolny kod bierze ze zrodel `packages/core` (`metro.config.js`).
 - Spike mqtt.js w React Native - ZROBIONE (22.12.2026), dziala bez polyfilli

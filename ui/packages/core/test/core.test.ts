@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
-  sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+  gestureView, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
 
 describe("store", () => {
@@ -270,5 +270,43 @@ describe("STOP", () => {
     const refuse = fakeConn(() => "ESP_ERR_INVALID_STATE");
     expect(await stopAll(refuse, drive([]), { "config_auto": { mission_en: 0 } }))
       .toEqual({ delivered: true, disabled: [], failed: ["pump"] });
+  });
+});
+
+describe("mapa w telefonie", () => {
+  const v = { cx: 1000, cy: -500, ppm: 0.1 };
+
+  it("palec przesuwa, dwa palce skaluja wokol swojego srodka", () => {
+    const p = gestureView(v, 400, 600, [[100, 100]], [[130, 80]]);
+    expect(p.ppm).toBe(v.ppm);
+    expect(toMap(p, 400, 600, 130, 80)).toEqual(toMap(v, 400, 600, 100, 100));
+    const z = gestureView(v, 400, 600, [[100, 300], [200, 300]], [[50, 310], [250, 310]]);
+    expect(z.ppm).toBeCloseTo(0.2);
+    const a = toMap(z, 400, 600, 150, 310), b = toMap(v, 400, 600, 150, 300);
+    expect(a[0]).toBeCloseTo(b[0]); expect(a[1]).toBeCloseTo(b[1]);
+  });
+
+  it("reset czysci poprzedniego robota", () => {
+    const m = new MapModel();
+    m.ingest("config_tags/1", { x_mm: 1, y_mm: 2 });
+    m.ingest("tele/pose", { x_mm: 5, y_mm: 5, th_deg: 0 });
+    const ver = m.version;
+    m.reset();
+    expect(m.tags).toEqual({}); expect(m.pose).toEqual({}); expect(m.trail["tele/pose"]).toEqual([]);
+    expect(m.version).toBeGreaterThan(ver);
+  });
+
+  it("jazda do punktu: powod odmowy zanim zapyta robota", () => {
+    const ok = {
+      "tele/pose": { x_mm: 0, y_mm: 0 }, "config_auto": { pilot_en: 1 }, "config_drive": { drive_mode: "pid" },
+      "tele/drive": { stall: "none" }, "config_seek": { area: [-1000, -1000, 3000, 1000] },
+    } as never as Parameters<typeof gotoProblem>[0];
+    expect(gotoProblem(ok, { x: 2600, y: 600 })).toBeNull();
+    expect(gotoProblem(ok, { x: 2601, y: 0 })).toContain("granicy");          // margines 400 mm
+    expect(gotoProblem({ ...ok, "config_seek": { area: null } }, { x: 9000, y: 0 })).toBeNull();
+    expect(gotoProblem({ ...ok, "config_seek": { area: [0, 0, 700, 700] } }, { x: 350, y: 350 })).toContain("granicy");
+    expect(gotoProblem({ ...ok, "config_auto": { pilot_en: 0 } }, { x: 0, y: 0 })).toContain("Ustawieniach");
+    expect(gotoProblem({ ...ok, "config_drive": { drive_mode: "pwm" } }, { x: 0, y: 0 })).toContain("PID");
+    expect(gotoProblem({}, { x: 0, y: 0 })).toContain("pozycji");
   });
 });
