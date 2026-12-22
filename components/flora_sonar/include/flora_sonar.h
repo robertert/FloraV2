@@ -1,6 +1,6 @@
 /**
  * @file flora_sonar.h
- * @brief Dalmierze ultradzwiekowe JSN-SR04T (wspolny TRIG, osobne ECHO).
+ * @brief Dalmierze ultradzwiekowe RCWL-1655 (wspolny TRIG, osobne ECHO).
  *
  * Pomiar czasu echa opiera sie na przerwaniu GPIO: znacznik czasu zdejmowany
  * jest w samym ISR, nie w zadaniu, wiec szeregowanie FreeRTOS nie wplywa na
@@ -13,7 +13,8 @@
  * zajmuje kanaly peryferiala i nie skaluje sie tak latwo na 3-4 czujniki
  * wiszace na jednym TRIG.
  *
- * UWAGA NA ZAKRES MARTWY: JSN-SR04T nie mierzy ponizej okolo 20-25 cm.
+ * UWAGA NA ZAKRES MARTWY: czujnik z wodoodpornym przetwornikiem (RCWL-1655)
+ * nie mierzy ponizej okolo 20-25 cm.
  * Blizszy obiekt zwraca bledne wyniki albo brak echa - to cecha czujnika,
  * nie bledu kodu.
  *

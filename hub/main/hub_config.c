@@ -84,7 +84,7 @@ static const struct {
     { FLORA_NVS_PID_KFF,  0.0f,    5.0f },
     { FLORA_NVS_PID_KS,   0.0f,   50.0f },
     { FLORA_NVS_PID_ACC,  0.0f, 5000.0f },
-    { FLORA_NVS_PID_VMAX, 10.0f, 1000.0f },
+    { FLORA_NVS_PID_VMAX, 10.0f, FLORA_DRIVE_VMAX_LIMIT },
 };
 
 /** Zapis jednej nastawy PID i natychmiastowe uzycie. "-" wraca do domyslnej. */

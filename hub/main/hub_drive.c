@@ -209,6 +209,10 @@ static void load(flora_pid_cfg_t *cfg, float *acc, float *vmax, hub_drive_mode_t
         flora_store_get_str(h, FLORA_NVS_DRIVE_MODE, m, sizeof m, "pwm");
         flora_store_close(h);
     }
+    /* NF-06: wartosc zapisana w NVS przed wprowadzeniem limitu tez jest przycinana. */
+    if (!(*vmax > 0.0f) || *vmax > FLORA_DRIVE_VMAX_LIMIT) {
+        *vmax = FLORA_DRIVE_VMAX_LIMIT;
+    }
     *cfg  = c;
     *mode = strcmp(m, "pid") == 0 ? HUB_DRIVE_MODE_PID : HUB_DRIVE_MODE_PWM;
 }

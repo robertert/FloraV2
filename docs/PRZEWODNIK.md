@@ -51,8 +51,10 @@ przyjmuje z `flora/robot1/cmd/*` (opis w `hub/main/hub_remote.h`).
    `mosquitto -c tools/dashboard/mosquitto.conf -v`
 2. Adres brokera dla robota to IP Maca w tej samej sieci:
    `FLORA_MQTT_URI_DEFAULT` w `flora_board.h` albo klucz `mqtt_uri` w NVS.
-3. Panel: otworz `tools/dashboard/index.html` w przegladarce, adres
-   `ws://<ip-maca>:9001`. Strzalki na klawiaturze jada, spacja to STOP.
+3. Panel: `cd ui && npm install && npm run dev`, w przegladarce
+   `http://localhost:5173`, adres brokera `ws://<ip-maca>:9001`. Strzalki na
+   klawiaturze jada, spacja to STOP. Bez robota: symulator, opis w `ui/README.md`.
+   Na serwerze panel jest pod `https://<domena>/panel/`.
 4. Z terminala: `mosquitto_sub -t 'flora/robot1/#' -v`,
    `mosquitto_pub -t flora/robot1/cmd/pump -m on`.
 

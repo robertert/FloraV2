@@ -1,8 +1,5 @@
-# Caddy z konfiguracja i panelami. Kontekst budowania: korzen repo.
-#
-# Dwa panele na czas migracji (docs/PLAN_PANELU.md):
-#   /panel/   stary, jeden plik tools/dashboard/index.html
-#   /panel2/  nowy, React z ui/ - budowany tutaj, testy rdzenia musza przejsc
+# Caddy z konfiguracja i panelem. Kontekst budowania: korzen repo.
+# Panel (ui/, React) buduje sie tutaj; testy rdzenia musza przejsc.
 
 FROM node:24-alpine AS panel
 WORKDIR /ui
@@ -17,9 +14,8 @@ RUN npm test && npm run build
 
 FROM caddy:2.8.4
 COPY tools/server/Caddyfile /etc/caddy/Caddyfile
-COPY tools/dashboard/ /srv/panel/
-COPY --from=panel /ui/apps/panel/dist/ /srv/panel2/
+COPY --from=panel /ui/apps/panel/dist/ /srv/panel/
 # Wersja serwera widoczna w naglowku panelu. CI podaje tag (vX.Y.Z),
 # budowa lokalna zostawia "dev".
 ARG FLORA_VERSION=dev
-RUN echo "$FLORA_VERSION" > /srv/panel/version.txt && cp /srv/panel/version.txt /srv/panel2/version.txt
+RUN echo "$FLORA_VERSION" > /srv/panel/version.txt

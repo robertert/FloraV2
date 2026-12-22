@@ -291,8 +291,9 @@ hub/               firmware bryły (projekt ESP-IDF)
 node/              firmware głowicy (projekt ESP-IDF)
 tagcam/            firmware modułu kamery przeszkód (projekt ESP-IDF)
 schemat/           KiCad: schematy, PCB, gerbery
+ui/                panel WWW (React) i wspólny rdzeń TS dla przyszłej apki
 tools/
-  dashboard/       panel WWW (MQTT po WebSocket)
+  dashboard/       mosquitto.conf - lokalny broker na Macu
   server/          konfiguracja serwera: Docker, Caddy, Mosquitto, CI
   telemetry/       Telegraf + InfluxDB + Grafana, eksport przejazdów
   rec/             nagrywanie przejazdów i wykresy
@@ -1495,17 +1496,29 @@ serwera i firmware.
 
 ## 13. Narzędzia deweloperskie
 
-### 13.1 Panel WWW (`tools/dashboard/index.html`)
+### 13.1 Panel WWW (`ui/`)
 
-Jedna strona HTML łącząca się z brokerem przez WebSocket (lokalnie
-`ws://<ip>:9001`, zdalnie `wss://<serwer>/mqtt`). Karty: sterowanie
-(strzałki na klawiaturze, spacja = STOP, dead-man), napęd, PID, pozycja EKF,
-orientacja, magnetometr, przeszkody, AprilTagi, dalmierze, zasilanie,
-gleba, zbiornik, pompka, maszt, temperatura, kompas słoneczny, pogoda,
-łącze UART, status i start obu jednostek, kalibracje (poziom, magnetometr,
-rozstaw, koło, pompka, INA226), parametry nawigacji, ustawienia NVS obu
-jednostek, OTA obu jednostek, wspólna lista logów z filtrem, surowe
-wiadomości. Układ responsywny (telefon).
+Aplikacja Vite + React + TypeScript, łącząca się z brokerem przez WebSocket
+(lokalnie `ws://<ip>:9001`, zdalnie `wss://<serwer>/mqtt`). Backendu nie ma.
+Obraz `flora-caddy` buduje ją (razem z testami rdzenia) i serwuje pod
+`/panel/`. Uruchomienie i symulator: `ui/README.md`; plan migracji i apki
+na iPhone'a: `docs/PLAN_PANELU.md`.
+
+- `ui/packages/core` - wspólny rdzeń bez DOM (do użycia też w apce): typy
+  payloadów tematów z odnośnikami do plików firmware, store, model mapy,
+  kafelki i lista uwag, dead-man jazdy, połączenie MQTT. Testy vitest.
+- `ui/apps/panel` - dwa widoki. **Ogólny**: kafelki (co robi robot,
+  bateria, gleba, woda, pogoda, kurs, przeszkody), mapa i lista uwag.
+  **Szczegółowy**: zakładki Jazda (dalmierze), Mapa (warianty EKF), Automatyka
+  (przyciski awaryjne, przełączniki `config_auto`, stan strażnika, pilota,
+  misji, podlewania i energii, edytowalne grupy `config_*`), Bryła, Głowica,
+  Kalibracje, Serwis (NVS, komendy, OTA obu jednostek), Logi, Tematy
+  (wszystko surowo). Sterowanie z boku (strzałki, spacja = STOP, dead-man).
+  Komendy ruszające robotem wymagają podwójnego kliknięcia. Układ
+  responsywny (telefon).
+- `ui/tools/fake-robot.ts` - symulator robota na osobnym brokerze
+  (`ui/tools/mosquitto-sim.conf`, porty 18830/19001, prefiks `sim/`), żeby
+  udawane dane nie trafiły do telemetrii.
 
 ### 13.2 Historia i eksport
 

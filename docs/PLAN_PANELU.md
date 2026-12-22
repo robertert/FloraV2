@@ -89,7 +89,14 @@ obrazie, nie na robocie ani na serwerze.
   `cmd/mission stop`, `cmd/water reset`).
 - Do konca etapu stary panel dziala rownolegle (nowy pod `/panel2/`).
 
-### Etap 3: przelaczenie wdrozenia
+### Etap 3: przelaczenie wdrozenia - ZROBIONE (22.12.2026)
+
+Stan: obraz caddy serwuje nowy panel pod `/panel/`, `/panel2/` zdjete
+(nigdy nie bylo na serwerze), `tools/dashboard/index.html` usuniety
+(`tools/dashboard/mosquitto.conf` zostaje - lokalny broker). Dokumentacja:
+PRZEWODNIK, ARCHITEKTURA 13.1 i drzewo katalogow, README. Na serwer trafi
+z nastepnym tagiem `server-v*`.
+
 - `tools/server/images/caddy/Dockerfile`: etap `node` juz buduje panel (etap 2);
   zostaje przestawic `dist/` z `/srv/panel2/` na `/srv/panel/` i zdjac `/panel2/` z Caddyfile.
 - CI (`.github/workflows/server.yml`) buduje obrazy przy tagu `server-v*`, bez filtra sciezek - nic do zmiany.

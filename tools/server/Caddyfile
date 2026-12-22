@@ -10,20 +10,13 @@
 {$DOMAIN} {
 	encode gzip
 
-	# Panel debugowy (tools/dashboard) - sam laczy sie z /mqtt nizej.
+	# Panel sterowania (ui/apps/panel, budowany w obrazie) - sam laczy sie
+	# z /mqtt nizej. Trasy sa w #hash, wiec wystarczy zwykly file_server.
 	handle_path /panel/* {
 		root * /srv/panel
 		file_server
 	}
 	redir /panel /panel/
-
-	# Nowy panel (ui/, React) rownolegle ze starym na czas migracji.
-	# Trasy sa w #hash, wiec wystarczy zwykly file_server.
-	handle_path /panel2/* {
-		root * /srv/panel2
-		file_server
-	}
-	redir /panel2 /panel2/
 
 	# Firmware dla OTA (flora-deploy "ota ..." zapisuje tu pliki z CI).
 	# Z loginem robota: binarka zawiera domyslne haslo WiFi z flora_board.h,

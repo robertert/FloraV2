@@ -49,7 +49,7 @@ static const struct {
     [HUB_AC_G_TILT_DEG] = { "g_tilt_deg", G_GUARD, 20, 5, 45, false },
     [HUB_AC_G_V_STOP]   = { "g_v_stop",   G_GUARD, 11.8f, 10.5f, 13.0f, false },
 
-    [HUB_AC_P_VMAX]     = { "p_vmax",     G_PILOT, 120, 30, 500, false },
+    [HUB_AC_P_VMAX]     = { "p_vmax",     G_PILOT, 120, 30, FLORA_DRIVE_VMAX_LIMIT, false },
     [HUB_AC_P_WMAX]     = { "p_wmax",     G_PILOT, 25, 5, 90, false },
     [HUB_AC_P_TOL_MM]   = { "p_tol_mm",   G_PILOT, 60, 20, 500, false },
     /* Skan palikow (hub_pilot.h): po dojezdzie, przy duzej niepewnosci. */

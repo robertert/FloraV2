@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-/* base "./": panel dziala pod dowolna sciezka (/panel/, /panel2/), bez
+/* base "./": panel dziala pod dowolna sciezka (/panel/ na serwerze, / w dev), bez
  * przebudowy. Trasy sa w #hash, wiec Caddy nie potrzebuje try_files. */
 export default defineConfig({
   base: "./",

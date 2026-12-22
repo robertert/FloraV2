@@ -102,7 +102,6 @@ Swiadomie pominiete, do dopisania pozniej:
   malej niepewnosci kursu moglby obrocic sie tylko w strone palikow, ktore
   powinien widziec (w zasiegu kamery, najblizsze najpierw) - kilka sekund.
   Pelne kolo zostaje dla duzej niepewnosci, gdy nie wiadomo, gdzie patrzec;
-- karty w panelu (`tools/dashboard`) - na razie `mosquitto_sub` / `mosquitto_pub`;
 - stan szukania slonca (postoj, przerwa po nieudanym szukaniu) ginie przy
   glebokim snie - do przeniesienia do pamieci RTC, gdy sen w dzien bedzie uzywany;
 - wylaczanie WiFi glowicy poza serwisem (bilans energii);

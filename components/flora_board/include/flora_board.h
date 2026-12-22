@@ -52,7 +52,7 @@
 #define FLORA_PIN_HEAD_TX GPIO_NUM_11
 #define FLORA_PIN_HEAD_RX GPIO_NUM_12
 
-/* ---- Ultradzwieki JSN-SR04T (wspolny TRIG, echo przez dzielnik) ---- */
+/* ---- Ultradzwieki RCWL-1655 (wspolny TRIG, echo przez dzielnik) ---- */
 #define FLORA_PIN_US_TRIG GPIO_NUM_13
 #define FLORA_PIN_US_ECHO_1 GPIO_NUM_14
 #define FLORA_PIN_US_ECHO_2 GPIO_NUM_21
@@ -151,11 +151,12 @@
 #define FLORA_NAV_K_WHEEL 0.5f
 
 /* Miejsce pracy - do kompasu slonecznego (pozycja slonca z daty i godziny).
- * TYMCZASOWO Krakow; podmienic na wspolrzedne ogrodu. Deklinacja
- * magnetyczna (wschodnia dodatnia) dla Krakowa w 2026 r. ok. +6 st. */
-#define FLORA_SITE_LAT_DEG 50.06
-#define FLORA_SITE_LON_DEG 19.94
-#define FLORA_MAG_DECLINATION_DEG 6.0f
+ * Wspolrzedne ogrodu (te same co w bilansie PVGIS). Deklinacja magnetyczna
+ * (wschodnia dodatnia) z modelu WMM2025 dla tych wspolrzednych na XII 2026 -
+ * IV 2027: +6,15...+6,19 st. */
+#define FLORA_SITE_LAT_DEG 50.04
+#define FLORA_SITE_LON_DEG 18.79
+#define FLORA_MAG_DECLINATION_DEG 6.2f
 
 #define FLORA_COUNTS_PER_WHEEL_REV \
     (FLORA_ENCODER_PPR * FLORA_ENCODER_QUAD_MULT * FLORA_GEAR_RATIO)
@@ -241,6 +242,10 @@
 #define FLORA_PID_KS_DEFAULT    0.0f
 #define FLORA_PID_ACC_DEFAULT   300.0f  /**< mm/s^2; 0 = bez rampy */
 #define FLORA_PID_VMAX_DEFAULT  150.0f  /**< mm/s przy suwaku mocy 100% */
+/** Twardy limit predkosci jazdy w trybie pid (wymaganie NF-06, 0,15 m/s).
+ *  Ograniczaja go zakresy pid_vmax i p_vmax w zdalnej konfiguracji
+ *  i odczyt nastawy z NVS - wiekszej wartosci nie da sie ustawic. */
+#define FLORA_DRIVE_VMAX_LIMIT  150.0f
 
 /* ---- Siec: WiFi i MQTT ----
  * ================== DO UZUPELNIENIA ==================
