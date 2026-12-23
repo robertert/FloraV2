@@ -36,6 +36,19 @@ npm run typecheck   # osobno, bo apka jest poza workspaces
 Logowanie jak w panelu. Bez robota: serwer `ws://localhost:19001` (na telefonie IP
 Maca i `listener` w mosquitto-sim.conf bez 127.0.0.1), prefiks `sim/robot1`, pusty login.
 
+### TestFlight
+
+```sh
+cd ui/apps/mobile
+npm run testflight  # buduje na serwerach EAS i wysyla do TestFlight
+```
+
+Pyta o logowanie Apple (platne konto Apple Developer). Numer buildu rosnie sam,
+wersje (`version`) zmienia sie w `app.json`. Na serwery EAS idzie tylko to, co
+przepuszcza `.easignore` w korzeniu repo: apka i `packages/core`, bez firmware.
+Nowe zaleznosci dodawaj przez `npx expo install`, inaczej `npm ci` na serwerze
+moze pasc na konflikcie wersji Reacta.
+
 ## Bez robota: symulator
 
 ```sh

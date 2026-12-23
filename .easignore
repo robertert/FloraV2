@@ -1,0 +1,23 @@
+# Co idzie na serwery EAS przy budowaniu apki: tylko ui/apps/mobile
+# i zrodla ui/packages/core. Reszta repo (firmware, serwer, .git) zostaje tutaj.
+# EAS czyta ten plik ZAMIAST .gitignore.
+/*
+!/ui
+/ui/*
+!/ui/apps
+/ui/apps/*
+!/ui/apps/mobile
+!/ui/packages
+/ui/packages/*
+!/ui/packages/core
+
+node_modules/
+.git
+.expo/
+.DS_Store
+.env
+.env.*
+/ui/apps/mobile/ios/
+/ui/apps/mobile/android/
+/ui/apps/mobile/dist/
+/ui/packages/core/test/
