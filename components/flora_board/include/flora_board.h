@@ -15,11 +15,15 @@
 
 #include "driver/gpio.h"
 
-/* ---- Naped: Cytron MDD10A (PWM + DIR, logika 3,3V) ---- */
-#define FLORA_PIN_MOTOR_L_PWM GPIO_NUM_4
-#define FLORA_PIN_MOTOR_L_DIR GPIO_NUM_5
-#define FLORA_PIN_MOTOR_R_PWM GPIO_NUM_6
-#define FLORA_PIN_MOTOR_R_DIR GPIO_NUM_7
+/* ---- Naped: Cytron MDD10A (PWM + DIR, logika 3,3V) ----
+ * Przypisanie do KOL, nie do opisu na plytce: w obudowie docelowej silniki
+ * sa podlaczone na krzyz wzgledem platformy testowej. Ustalone 23.12.2026
+ * z telemetrii: przy 4/5 jako lewym komenda do przodu dawala jazde do tylu
+ * (oba enkodery malaly), a obrot szedl we wlasciwa strone. */
+#define FLORA_PIN_MOTOR_L_PWM GPIO_NUM_6
+#define FLORA_PIN_MOTOR_L_DIR GPIO_NUM_7
+#define FLORA_PIN_MOTOR_R_PWM GPIO_NUM_4
+#define FLORA_PIN_MOTOR_R_DIR GPIO_NUM_5
 
 /* ---- Enkodery Halla JGB37-520, 11 PPR na wale silnika ----
  * Przypisanie do KOL, nie do opisu na plytce: na docelowej plytce lewe
@@ -61,6 +65,10 @@
 /* ---- Pozostale peryferia ---- */
 #define FLORA_PIN_SOIL_ADC GPIO_NUM_1     /**< wilgotnosc gleby, ADC1 kanal 0 */
 #define FLORA_PIN_WATER_LEVEL GPIO_NUM_10 /**< XKC-Y25, wyjscie podciagniete do 3,3V */
+/** Stan pinu, gdy jest woda. XKC-Y25 NPN zwiera wyjscie do masy (sprawdzone
+ *  na robocie 23.12.2026). Odpiety czujnik daje stan wysoki, czyli "brak
+ *  wody" - pompka wtedy nie ruszy na sucho. */
+#define FLORA_WATER_PRESENT_LEVEL false
 #define FLORA_PIN_DS18B20 GPIO_NUM_41     /**< 1-Wire, + 4,7k do 3,3V */
 #define FLORA_PIN_MAST_SWITCH GPIO_NUM_39 /**< IRF4905 + NPN, klucz 12V masztu */
 #define FLORA_PIN_PUMP GPIO_NUM_40        /**< D4184, pompka perystaltyczna */

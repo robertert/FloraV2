@@ -196,7 +196,7 @@ dnia, robot jest przez to lżejszy o 2-3 kg).
 | INA226 + bocznik R010 | I2C (SDA 8, SCL 9) | - | prąd i napięcie szyny 12 V; sufit pomiaru 8,19 A |
 | 3x JSN-SR04T / AJ-SR04M | wspólny TRIG 13, ECHO 14 / 21 / 47 | - | A i B przód, C tył; strefa martwa ok. 20-25 cm |
 | pojemnościowy czujnik gleby v1.2 | ADC1 kanał 0 | GPIO1 | kalibracja dwupunktowa: sucho 3340, mokro 1125 |
-| XKC-Y25 NPN | GPIO z podciąganiem | GPIO10 | bezkontaktowy poziom wody, filtr na chlupanie |
+| XKC-Y25 NPN | GPIO z podciąganiem | GPIO10 | bezkontaktowy poziom wody (stan niski = woda), filtr na chlupanie |
 | DS18B20 | 1-Wire na RMT | GPIO41 | temperatura, 4,7 k do 3,3 V |
 
 **Elementy wykonawcze:**
@@ -206,7 +206,7 @@ dnia, robot jest przez to lżejszy o 2-3 kg).
 | pompka perystaltyczna przez moduł D4184 | GPIO40 | 10 k do masy, żeby nie ruszała przy resecie |
 | klucz 12 V masztu (IRF4905 + 2N3904) | GPIO39 | odcina przetwornicę XL4015 zasilającą maszt |
 | klucz 12 V sterownika MDD10A | GPIO42 | MDD10A bierze ok. 50 mA w spoczynku |
-| silniki: PWM L/R, DIR L/R | 4, 6 / 5, 7 | |
+| silniki: PWM L/R, DIR L/R | 6, 4 / 7, 5 | |
 | enkodery L (A/B), R (A/B) | 17/18, 15/16 | |
 | UART do głowicy | TX 11, RX 12 | |
 
@@ -1779,8 +1779,8 @@ Moc WiFi w `hub/sdkconfig`,
 | GPIO | Funkcja | GPIO | Funkcja |
 |---|---|---|---|
 | 1 | czujnik gleby (ADC1_CH0) | 13 | TRIG sonarów |
-| 4 / 5 | PWM / DIR lewego silnika | 14 / 21 / 47 | ECHO sonarów A / B / C |
-| 6 / 7 | PWM / DIR prawego silnika | 15 / 16 | enkoder prawy A / B |
+| 6 / 7 | PWM / DIR lewego silnika | 14 / 21 / 47 | ECHO sonarów A / B / C |
+| 4 / 5 | PWM / DIR prawego silnika | 15 / 16 | enkoder prawy A / B |
 | 8 / 9 | I2C SDA / SCL (INA226) | 17 / 18 | enkoder lewy A / B |
 | 10 | poziom wody XKC-Y25 | 39 | klucz 12 V masztu |
 | 11 / 12 | UART do głowicy TX / RX | 40 | pompka (D4184) |

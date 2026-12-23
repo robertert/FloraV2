@@ -148,6 +148,7 @@ static void test_pump(void)
      * i uspokaja, wiec pompka dostaje stan stabilny. */
     flora_level_cfg_t lvl = FLORA_LEVEL_DEFAULT_CFG();
     lvl.gpio = FLORA_PIN_WATER_LEVEL;
+    lvl.water_present_level = FLORA_WATER_PRESENT_LEVEL;
     bool have_level = (flora_level_init(&lvl, &s_level) == ESP_OK);
     if (have_level) {
         ESP_LOGI(TAG, "  czujnik poziomu: surowo %s, po uspokojeniu %s",

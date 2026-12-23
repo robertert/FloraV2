@@ -183,6 +183,7 @@ static void pump_init(void)
 {
     flora_level_cfg_t lvl = FLORA_LEVEL_DEFAULT_CFG();
     lvl.gpio = FLORA_PIN_WATER_LEVEL;
+    lvl.water_present_level = FLORA_WATER_PRESENT_LEVEL;
     if (flora_level_init(&lvl, &s_level) != ESP_OK) {
         s_level = NULL;
         ESP_LOGW(TAG, "czujnik poziomu niedostepny - pompka bez ochrony przed sucho");
