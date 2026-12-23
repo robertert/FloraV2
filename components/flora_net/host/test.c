@@ -85,6 +85,7 @@ const char *flora_wifi_reason_str(uint8_t r) { (void)r; return ""; }
 /* ---- MQTT ---- */
 static bool s_mqtt_up, s_server_down;
 static flora_mqtt_cfg_t s_mcfg;
+static char s_uri[96], s_mpass[65];
 static char s_net[256];       /* ostatni raport */
 
 static bool broker_ok(void)
@@ -98,6 +99,13 @@ esp_err_t flora_mqtt_init(const flora_mqtt_cfg_t *cfg)
 {
     CHECK(!s_mqtt_up);
     s_mcfg = *cfg; s_mqtt_up = true;
+    /* Kopie jak w ESP-MQTT: bufory wywolujacego znikaja po flora_net_connect. */
+    snprintf(s_uri, sizeof s_uri, "%s", cfg->uri);
+    s_mcfg.uri = s_uri;
+    if (cfg->password) {
+        snprintf(s_mpass, sizeof s_mpass, "%s", cfg->password);
+        s_mcfg.password = s_mpass;
+    }
     if (broker_ok()) { s_mcfg.on_state(true, NULL); }
     return ESP_OK;
 }
