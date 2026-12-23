@@ -27,7 +27,8 @@ static bool serial_ok(const char *s)
     return n >= 3 && strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789-") == n;
 }
 
-static esp_err_t read_factory(char *serial, size_t serial_cap, char *pass, size_t pass_cap)
+static esp_err_t read_factory(char *serial, size_t serial_cap, char *pass, size_t pass_cap,
+                              char *pop, size_t pop_cap)
 {
     esp_err_t err = nvs_flash_init_partition(PARTITION);
     if (err != ESP_OK) {
@@ -39,6 +40,9 @@ static esp_err_t read_factory(char *serial, size_t serial_cap, char *pass, size_
         err = nvs_get_str(h, "serial", serial, &serial_cap);
         if (err == ESP_OK) {
             err = nvs_get_str(h, "pass", pass, &pass_cap);
+        }
+        if (nvs_get_str(h, "pop", pop, &pop_cap) != ESP_OK) {
+            pop[0] = 0;      /* bez niego robot dziala, tylko nie sparuje sie przez BLE */
         }
         nvs_close(h);
     }
@@ -71,11 +75,12 @@ static void drop_foreign_login(void)
 
 void flora_id_init(void)
 {
-    char serial[sizeof s_id.serial] = "", pass[sizeof s_id.pass] = "";
-    esp_err_t err = read_factory(serial, sizeof serial, pass, sizeof pass);
+    char serial[sizeof s_id.serial] = "", pass[sizeof s_id.pass] = "", pop[sizeof s_id.pop] = "";
+    esp_err_t err = read_factory(serial, sizeof serial, pass, sizeof pass, pop, sizeof pop);
     if (err == ESP_OK && serial_ok(serial) && strlen(pass) >= PASS_MIN) {
         strcpy(s_id.serial, serial);
         strcpy(s_id.pass, pass);
+        strcpy(s_id.pop, pop);
         snprintf(s_id.base, sizeof s_id.base, "flora/%s", serial);
         s_id.factory = true;
         drop_foreign_login();
@@ -99,6 +104,16 @@ void flora_id_login(char *user, size_t user_cap, char *pass, size_t pass_cap)
     if (flora_store_open(FLORA_NVS_NS_NET, &h) == ESP_OK) {
         flora_store_get_str(h, FLORA_NVS_MQTT_USER, user, user_cap, s_id.serial);
         flora_store_get_str(h, FLORA_NVS_MQTT_PASS, pass, pass_cap, s_id.pass);
+        flora_store_close(h);
+    }
+}
+
+void flora_id_pop(char *out, size_t cap)
+{
+    snprintf(out, cap, "%s", s_id.pop);
+    flora_store_t h;
+    if (flora_store_open(FLORA_NVS_NS_NET, &h) == ESP_OK) {
+        flora_store_get_str(h, FLORA_NVS_BLE_PASS, out, cap, s_id.pop);
         flora_store_close(h);
     }
 }

@@ -6,6 +6,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/task.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -29,6 +30,7 @@ static struct {
 
     flora_wifi_info_t info;
     bool running;        /**< false po flora_wifi_stop - nie ponawiamy */
+    volatile bool hold;  /**< skan albo zmiana sieci: ponawianie czeka na koniec */
     bool initialized;
 } s_w;
 
@@ -81,7 +83,7 @@ static void schedule_retry(void);
 
 static void retry_cb(void *arg)
 {
-    if (!s_w.running) {
+    if (!s_w.running || s_w.hold || s_w.info.state == FLORA_WIFI_CONNECTED) {
         return;
     }
     s_w.info.state = FLORA_WIFI_CONNECTING;
@@ -96,7 +98,7 @@ static void retry_cb(void *arg)
 
 static void schedule_retry(void)
 {
-    if (!s_w.running) {
+    if (!s_w.running || s_w.hold) {
         return;
     }
     if (s_w.cfg.max_retries >= 0 && s_w.info.attempt >= (uint32_t)s_w.cfg.max_retries) {
@@ -150,11 +152,26 @@ static void ip_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     s_w.info.state         = FLORA_WIFI_CONNECTED;
     s_w.info.attempt       = 0;         /* udane polaczenie zeruje odstep */
     s_w.info.next_retry_ms = 0;
+    esp_timer_stop(s_w.retry_timer);
 
     ESP_LOGI(TAG, "polaczono, adres " IPSTR, IP2STR(&e->ip_info.ip));
     xEventGroupClearBits(s_w.events, BIT_FAILED);
     xEventGroupSetBits(s_w.events, BIT_CONNECTED);
     notify();
+}
+
+static esp_err_t apply_config(void)
+{
+    wifi_config_t wc = { 0 };
+    /* Pelne 32 i 64 znaki sa dozwolone, wtedy bez zera na koncu. */
+    memcpy(wc.sta.ssid, s_w.cfg.ssid, strnlen(s_w.cfg.ssid, sizeof wc.sta.ssid));
+    memcpy(wc.sta.password, s_w.cfg.password, strnlen(s_w.cfg.password, sizeof wc.sta.password));
+    /* Przeszukanie wszystkich kanalow i wybor po sile sygnalu. Przy robocie,
+     * ktory jezdzi po trawniku, punkt dostepowy bywa na granicy zasiegu. */
+    wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    wc.sta.threshold.authmode = s_w.cfg.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    return esp_wifi_set_config(WIFI_IF_STA, &wc);
 }
 
 esp_err_t flora_wifi_init(const flora_wifi_cfg_t *cfg)
@@ -193,17 +210,8 @@ esp_err_t flora_wifi_init(const flora_wifi_cfg_t *cfg)
                                                           ip_event, NULL, &s_w.h_ip),
                       fail, TAG, "rejestracja IP_EVENT");
 
-    wifi_config_t wc = { 0 };
-    strncpy((char *)wc.sta.ssid, cfg->ssid, sizeof(wc.sta.ssid) - 1);
-    strncpy((char *)wc.sta.password, cfg->password, sizeof(wc.sta.password) - 1);
-    /* Przeszukanie wszystkich kanalow i wybor po sile sygnalu. Przy robocie,
-     * ktory jezdzi po trawniku, punkt dostepowy bywa na granicy zasiegu. */
-    wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
-    wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-    wc.sta.threshold.authmode = cfg->password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-
     ESP_GOTO_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), fail, TAG, "esp_wifi_set_mode");
-    ESP_GOTO_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wc), fail, TAG, "esp_wifi_set_config");
+    ESP_GOTO_ON_ERROR(apply_config(), fail, TAG, "esp_wifi_set_config");
 
     const esp_timer_create_args_t targs = { .callback = retry_cb, .name = "wifi_retry" };
     ESP_GOTO_ON_ERROR(esp_timer_create(&targs, &s_w.retry_timer), fail, TAG, "timer");
@@ -276,12 +284,52 @@ esp_err_t flora_wifi_wait_connected(uint32_t timeout_ms)
     return ESP_ERR_TIMEOUT;
 }
 
+/** Koniec wstrzymania: jesli w tym czasie nie ma polaczenia, laczymy od nowa. */
+static void release(void)
+{
+    s_w.info.attempt = 0;
+    s_w.hold = false;
+    retry_cb(NULL);
+}
+
+esp_err_t flora_wifi_set_network(const char *ssid, const char *password)
+{
+    ESP_RETURN_ON_FALSE(s_w.initialized, ESP_ERR_INVALID_STATE, TAG, "nie zainicjalizowano");
+    ESP_RETURN_ON_FALSE(ssid && ssid[0] && password, ESP_ERR_INVALID_ARG, TAG, "pusty SSID");
+
+    s_w.hold = true;
+    esp_timer_stop(s_w.retry_timer);
+    esp_wifi_disconnect();
+    /* Zdarzenie rozlaczenia ma przyjsc przed nowym polaczeniem, inaczej
+     * wygladaloby jak jego porazka. */
+    vTaskDelay(pdMS_TO_TICKS(500));
+    xEventGroupClearBits(s_w.events, BIT_CONNECTED | BIT_FAILED);
+    s_w.info.state  = FLORA_WIFI_DISCONNECTED;
+    s_w.info.reason = 0;
+
+    strlcpy(s_w.cfg.ssid, ssid, sizeof s_w.cfg.ssid);
+    strlcpy(s_w.cfg.password, password, sizeof s_w.cfg.password);
+    esp_err_t ret = apply_config();
+    release();
+    return ret;
+}
+
 esp_err_t flora_wifi_scan(flora_wifi_ap_t *out, size_t cap, size_t *n)
 {
     ESP_RETURN_ON_FALSE(out && n, ESP_ERR_INVALID_ARG, TAG, "brak bufora");
     *n = 0;
     ESP_RETURN_ON_FALSE(s_w.initialized, ESP_ERR_INVALID_STATE, TAG, "nie zainicjalizowano");
-    ESP_RETURN_ON_ERROR(esp_wifi_scan_start(NULL, true), TAG, "skan");
+
+    /* Bez polaczenia sterownik stale probuje sie laczyc i odrzuca skan. */
+    s_w.hold = true;
+    if (s_w.info.state != FLORA_WIFI_CONNECTED) {
+        esp_timer_stop(s_w.retry_timer);
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    esp_err_t ret = esp_wifi_scan_start(NULL, true);
+    release();
+    ESP_RETURN_ON_ERROR(ret, TAG, "skan");
 
     wifi_ap_record_t r;
     while (esp_wifi_scan_get_ap_record(&r) == ESP_OK) {

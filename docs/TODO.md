@@ -229,11 +229,11 @@ wyciagniete z jednego egzemplarza otwieraloby wszystkie. Kolejnosc:
    napedu i pompki). Reset kasuje WiFi, przestrzen `auto`, mape palikow,
    poze, wspolrzedne i `spool`; zostaja kalibracje i `fctry`. Kasowac po
    kluczach: mapa i poza leza w `calib` razem z kalibracjami.
-4. **BLE** (`espressif/network_provisioning`), wlaczone bez WiFi, po 2 min
-   bez polaczenia albo z przycisku. Najpierw sprawdzic RAM razem z TLS
-   i biblioteke dla React Native. Glowica dostaje WiFi od bryly po UART
-   (nowa wiadomosc `FLORA_MSG_NET_CFG`).
-5. **Apka:** skan naklejki, wybor sieci, przejscie na MQTT.
+4. **BLE:** w bryle napisane (`hub/main/hub_ble.h`, ARCHITEKTURA 11.1), do
+   sprawdzenia na plytce: `tools/ble/flora_ble.py` i wolny wewnetrzny RAM
+   w logach `ble`. Zostalo: glowica dostaje WiFi od bryly po UART (nowa
+   wiadomosc `FLORA_MSG_NET_CFG`).
+5. **Apka** (`@orbital-systems/react-native-esp-idf-provisioning`): skan naklejki, wybor sieci, przejscie na MQTT.
 
 Przed odsprzedaza robota trzeba zmienic haslo na serwerze, bo poprzedni
 wlasciciel ma je w telefonie.

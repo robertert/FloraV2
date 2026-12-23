@@ -20,6 +20,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 
+#include "hub_ble.h"
 #include "hub_cams.h"
 #include "hub_config.h"
 #include "hub_diag.h"
@@ -286,6 +287,7 @@ static void on_cmd(const char *topic, size_t topic_len,
     /* Skan wycisza lacze na chwile - w jezdzie recznej zadzialalby dead-man. */
     else if (strcmp(cmd, "wifi_scan") == 0)   { err = hub_ota_in_progress() || s_driving ? ESP_ERR_INVALID_STATE
                                                                                          : flora_net_scan(); }
+    else if (strcmp(cmd, "ble") == 0)         { err = hub_ble_cmd(arg); }
     else if (strcmp(cmd, "reboot") == 0)      { err = cmd_reboot(); }
     else if (strcmp(cmd, "ota") == 0)         { err = hub_ota_start(arg); }
     else if (strncmp(cmd, "config/", 7) == 0) { err = hub_config_set(cmd + 7, arg); }

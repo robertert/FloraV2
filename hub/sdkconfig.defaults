@@ -31,3 +31,17 @@ CONFIG_SPIRAM_SPEED_80M=y
 # zdalnie dla jednego modulu (cmd/log "flora_sonar D", hub_diag.c).
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
+
+# Bluetooth tylko do konfiguracji WiFi (hub/main/hub_ble.h), wlaczany na zadanie.
+# Jedno polaczenie, bez roli centrali, a pamiec NimBLE w PSRAM: wewnetrznej
+# potrzebuja WiFi i TLS. Kontroler radia i tak musi miec swoja w wewnetrznej.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_NVS_PERSIST=n
+CONFIG_BT_CTRL_BLE_MAX_ACT=2
+# Uzgadnianie klucza (SRP6a, liczby 3072-bitowe) dzieje sie w zadaniu NimBLE.
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192

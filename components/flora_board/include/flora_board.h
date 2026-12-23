@@ -293,6 +293,7 @@
 #define FLORA_NVS_MQTT_USER "mqtt_user"
 #define FLORA_NVS_MQTT_PASS "mqtt_pass"
 #define FLORA_NVS_LOGIN_OWNER "login_owner" /**< numer seryjny, do ktorego nalezy powyzszy login */
+#define FLORA_NVS_BLE_PASS "ble_pass" /**< kod parowania Bluetooth zamiast tego z produkcji */
 
 /* ---- Autonomia (hub_autocfg): straznik, pilot, podlewanie, misja, sen ----
  * Wszystko domyslnie WYLACZONE; przelaczniki i progi w tej przestrzeni NVS,

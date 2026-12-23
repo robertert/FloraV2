@@ -175,6 +175,12 @@ esp_err_t hub_config_set(const char *key, const char *value)
         err = set_str(FLORA_NVS_NS_NET, FLORA_NVS_MQTT_USER, value, 32);
     } else if (strcmp(key, "mqtt_pass") == 0) {
         err = set_str(FLORA_NVS_NS_NET, FLORA_NVS_MQTT_PASS, value, 64);
+    } else if (strcmp(key, "ble_pass") == 0) {
+        /* Kod parowania dla robota bez danych z produkcji (hub_ble.h). */
+        if (strcmp(value, "-") != 0 && strlen(value) < 8) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        err = set_str(FLORA_NVS_NS_NET, FLORA_NVS_BLE_PASS, value, 16);
     } else if (strcmp(key, "soil_dry") == 0) {
         err = set_soil(FLORA_NVS_SOIL_DRY, value);
     } else if (strcmp(key, "soil_wet") == 0) {

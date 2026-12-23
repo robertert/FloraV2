@@ -61,7 +61,7 @@ esp_err_t flora_store_erase_key(flora_store_t h, const char *k)
 }
 
 /* ---- partycja z produkcji (flora_id.c); NULL = nie ma jej ---- */
-static const char *s_serial, *s_fpass;
+static const char *s_serial, *s_fpass, *s_fpop;
 esp_err_t nvs_flash_init_partition(const char *p)
 { CHECK(strcmp(p, "fctry") == 0); return s_serial ? ESP_OK : ESP_ERR_NOT_FOUND; }
 esp_err_t nvs_open_from_partition(const char *p, const char *ns, int m, nvs_handle_t *h)
@@ -69,7 +69,8 @@ esp_err_t nvs_open_from_partition(const char *p, const char *ns, int m, nvs_hand
 esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *out, size_t *len)
 {
     (void)h;
-    const char *v = strcmp(k, "serial") == 0 ? s_serial : strcmp(k, "pass") == 0 ? s_fpass : NULL;
+    const char *v = strcmp(k, "serial") == 0 ? s_serial : strcmp(k, "pass") == 0 ? s_fpass :
+                    strcmp(k, "pop") == 0 ? s_fpop : NULL;
     if (!v) { return ESP_ERR_NOT_FOUND; }
     if (strlen(v) >= *len) { return ESP_FAIL; }
     strcpy(out, v);
@@ -105,7 +106,17 @@ esp_err_t flora_wifi_init(const flora_wifi_cfg_t *cfg)
 }
 esp_err_t flora_wifi_deinit(void) { s_wifi_up = false; s_cur = -1; return ESP_OK; }
 esp_err_t flora_wifi_wait_connected(uint32_t ms) { (void)ms; return s_cur >= 0 ? ESP_OK : ESP_ERR_TIMEOUT; }
-void flora_wifi_get_info(flora_wifi_info_t *o) { memset(o, 0, sizeof *o); o->reason = s_reason; }
+void flora_wifi_get_info(flora_wifi_info_t *o)
+{ memset(o, 0, sizeof *o); o->reason = s_reason; o->attempt = s_cur < 0 ? 4 : 0; }
+bool flora_wifi_is_connected(void) { return s_cur >= 0; }
+esp_err_t flora_wifi_set_network(const char *ssid, const char *pass)
+{
+    CHECK(s_wifi_up);
+    snprintf(s_wcfg.ssid, sizeof s_wcfg.ssid, "%s", ssid);
+    snprintf(s_wcfg.password, sizeof s_wcfg.password, "%s", pass);
+    wifi_scan();
+    return ESP_OK;
+}
 const char *flora_wifi_reason_str(uint8_t r) { (void)r; return ""; }
 
 /* ---- MQTT ---- */
@@ -310,6 +321,53 @@ static void test_scan(void)
     CHECK(flora_net_scan() == ESP_OK && strcmp(s_scan, "{\"err\":\"blad\"}") == 0);
 }
 
+static void test_join(void)
+{
+    const char *fail;
+    flora_net_info_t n;
+    reset();                                        /* nowy robot: nic nie ustawione */
+    CHECK(boot() != ESP_OK);
+    flora_net_get_info(&n);
+    CHECK(n.ready && !n.configured && !n.wifi && !n.server);
+
+    air(0, "dom", "domowe-haslo", true, false);
+    air(1, "bez-netu", "inne-haslo", false, false);
+    CHECK(flora_net_join("dom", "literowka", &fail) != ESP_OK && strcmp(fail, "auth") == 0);
+    CHECK(flora_net_join("nie-ma", "domowe-haslo", &fail) != ESP_OK && strcmp(fail, "no_ap") == 0);
+    CHECK(get("wifi_ssid")[0] == 0);                /* zlej sieci nie zapisujemy */
+
+    CHECK(flora_net_join("dom", "domowe-haslo", &fail) == ESP_OK);
+    CHECK(strcmp(get("wifi_ssid"), "dom") == 0 && get("wifi_prev_ssid")[0] == 0);
+    CHECK(s_mqtt_up && broker_ok());                /* ten sam klient MQTT, bez restartu */
+    s_mcfg.on_state(true, NULL);
+    CHECK(rep("nvs", "none", "dom") && strcmp(get("wifi_prev_ssid"), "dom") == 0);
+    flora_net_get_info(&n);
+    CHECK(n.configured && n.wifi && n.server && strcmp(n.ssid, "dom") == 0);
+
+    /* Nieudana zmiana dzialajacej sieci: powrot, w NVS bez zmian. */
+    CHECK(flora_net_join("bez-netu", "literowka", &fail) != ESP_OK);
+    CHECK(strcmp(s_wcfg.ssid, "dom") == 0 && broker_ok() && strcmp(get("wifi_ssid"), "dom") == 0);
+
+    /* Siec bez internetu zapisuje sie, ale nie zastepuje sprawdzonej. */
+    CHECK(flora_net_join("bez-netu", "inne-haslo", &fail) == ESP_OK && !broker_ok());
+    CHECK(strcmp(get("wifi_prev_ssid"), "dom") == 0);
+    CHECK(boot() == ESP_OK && rep("prev", "broker", "dom"));
+}
+
+static void test_pages(void)
+{
+    char buf[128];
+    size_t next = 0, seen = 0;
+    for (int i = 0; i < 7; i++) { s_found[i] = (flora_wifi_ap_t){ "siec-w-ogrodzie", -50 - i, true }; }
+    for (int guard = 0; next < 7 && guard < 10; guard++) {
+        size_t len = flora_net_aps_json(buf, sizeof buf, s_found, 7, next, &next);
+        CHECK(len == strlen(buf) && buf[0] == '{' && buf[len - 1] == '}');
+        for (char *p = buf; (p = strstr(p, "ssid")); p++) { seen++; }
+    }
+    CHECK(seen == 7 && next == 7);
+    CHECK(flora_net_aps_json(buf, sizeof buf, s_found, 7, 99, &next) == 0 && buf[0] == 0);
+}
+
 /** Ostatni test: flora_id pamieta numer do konca programu, jak na plytce. */
 static void test_id(void)
 {
@@ -331,12 +389,21 @@ static void test_id(void)
     CHECK(strcmp(get("mqtt_pass"), "tajne") == 0);
 
     /* Nowy numer: stary login z NVS nie moze przeslonic hasla z produkcji. */
-    s_fpass = "0123456789abcdef";
+    char pop[17];
+    flora_id_pop(pop, sizeof pop);
+    CHECK(pop[0] == 0);
+    s_fpass = "0123456789abcdef"; s_fpop = "abcd2345";
     put("mqtt_user", "robot1");
     flora_id_init();
     s_want_user = "fl-abc234"; s_want_pass = s_fpass;
     CHECK(flora_id()->factory && boot() == ESP_OK && rep("nvs", "none", "dom"));
     CHECK(strcmp(s_base, "flora/fl-abc234") == 0 && strcmp(s_client, "flora-hub-fl-abc234") == 0);
+
+    flora_id_pop(pop, sizeof pop);
+    CHECK(strcmp(pop, "abcd2345") == 0);
+    put("ble_pass", "zmieniony1");
+    flora_id_pop(pop, sizeof pop);
+    CHECK(strcmp(pop, "zmieniony1") == 0);
 
     /* Haslo zmienione zdalnie przezywa restart. */
     put("mqtt_pass", "nowe-haslo-serwera"); s_want_pass = "nowe-haslo-serwera";
@@ -351,7 +418,7 @@ static void test_id(void)
 
 int main(void)
 {
-    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan(); test_id();
+    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan(); test_join(); test_pages(); test_id();
     printf("WYNIK: %s\n", s_bad ? "BLEDY" : "OK");
     return s_bad != 0;
 }

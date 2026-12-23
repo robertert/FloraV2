@@ -1374,6 +1374,13 @@ wspólny dla wszystkich robotów, a OTA i `idf.py flash` partycji nie ruszają.
 tego samego numeru. Płytka bez partycji to `robot1` z hasłem z NVS.
 Nowy robot: `tools/factory/new_robot.py`, konto na serwerze: `tools/server/robot.sh`.
 
+**Konfiguracja przez Bluetooth** (`hub_ble`): włącza się, gdy robot nie ma
+ustawionego WiFi, po 2 min bez serwera albo po `cmd/ble on`; po odzyskaniu
+serwera wyłącza się i zwalnia RAM. Szyfrowanie to protocomm Security 2, kodem jest
+`pop` z partycji `fctry` albo `config/ble_pass`; bez kodu Bluetooth nie działa.
+Nowa sieć jest sprawdzana bez restartu i zapisywana dopiero, gdy robot się z nią
+połączy. Protokół: `hub/main/hub_ble.h`, klient na komputer: `tools/ble/flora_ble.py`.
+
 ### 11.2 MQTT
 
 Baza tematów `flora/<numer seryjny>/`. Payloady to płaski JSON z jednostkami
@@ -1826,6 +1833,7 @@ Moc WiFi w `hub/sdkconfig`,
 | `config/<klucz>` | wartość / `-` | zapis do NVS |
 | `ota` | `latest` / `hub-vX.Y.Z` | aktualizacja |
 | `wifi_scan` | - | szuka sieci WiFi, wynik na `wifi_scan` |
+| `ble` | `on` / `off` | konfiguracja przez Bluetooth na 10 min |
 | `reboot` | - | restart |
 
 ### 18.4 Najważniejsze klucze konfiguracji

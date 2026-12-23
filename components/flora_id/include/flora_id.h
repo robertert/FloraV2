@@ -25,6 +25,7 @@ extern "C" {
 typedef struct {
     char serial[21];    /**< np. "fl-k7m3xq"; login i czesc tematu */
     char pass[65];      /**< haslo z produkcji, "" bez partycji */
+    char pop[17];       /**< kod parowania Bluetooth z naklejki, "" = brak */
     char base[32];      /**< baza tematow, "flora/<serial>" */
     bool factory;       /**< dane z partycji, nie domyslne */
 } flora_id_t;
@@ -42,6 +43,12 @@ const flora_id_t *flora_id(void);
  * (config/mqtt_user, mqtt_pass), a bez nich te z produkcji.
  */
 void flora_id_login(char *user, size_t user_cap, char *pass, size_t pass_cap);
+
+/**
+ * Kod parowania Bluetooth: ustawiony zdalnie (config/ble_pass) albo z produkcji.
+ * Pusty = robota nie da sie skonfigurowac przez Bluetooth.
+ */
+void flora_id_pop(char *out, size_t cap);
 
 #ifdef __cplusplus
 }

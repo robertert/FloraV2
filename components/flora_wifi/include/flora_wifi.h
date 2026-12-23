@@ -99,6 +99,12 @@ esp_err_t flora_wifi_wait_connected(uint32_t timeout_ms);
 bool flora_wifi_is_connected(void);
 void flora_wifi_get_info(flora_wifi_info_t *out);
 
+/**
+ * @brief Przelacza na inna siec bez zatrzymywania stosu. Trwa ok. 0,5 s;
+ *        na wynik czeka flora_wifi_wait_connected().
+ */
+esp_err_t flora_wifi_set_network(const char *ssid, const char *password);
+
 /** Siec znaleziona w skanie. */
 typedef struct {
     char   ssid[33];

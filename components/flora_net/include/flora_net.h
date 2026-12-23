@@ -5,7 +5,9 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include "esp_err.h"
+#include "flora_wifi.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,6 +34,38 @@ typedef struct {
  * pozniej - brak sieci nie powinien blokowac reszty programu.
  */
 esp_err_t flora_net_connect(const flora_net_cfg_t *cfg);
+
+typedef struct {
+    bool ready;         /**< start sieci zakonczony, mozna skanowac i zmieniac siec */
+    bool configured;    /**< WiFi ktos ustawil (jest w NVS), a nie tylko domyslne */
+    bool wifi;
+    bool server;
+    char ssid[33];      /**< siec biezaca, bezpieczna do wstawienia w JSON */
+} flora_net_info_t;
+
+void flora_net_get_info(flora_net_info_t *out);
+
+/**
+ * @brief Przelacza na inna siec bez restartu. BLOKUJE do ok. 25 s.
+ *
+ * Zapisuje ja dopiero, gdy sie polaczy; w przeciwnym razie wraca do
+ * poprzedniej. Polaczenie z serwerem przychodzi pozniej (flora_net_get_info).
+ *
+ * @param[out] fail  powod jak w raporcie "net": no_ap | auth | wifi
+ */
+esp_err_t flora_net_join(const char *ssid, const char *pass, const char **fail);
+
+/** Skan z czekaniem na wynik, ok. 3 s. */
+esp_err_t flora_net_scan_wait(flora_wifi_ap_t *aps, size_t cap, size_t *n);
+
+/**
+ * @brief Sieci od pozycji `from` jako elementy tablicy JSON, tyle, ile wejdzie.
+ *
+ * @param[out] next  od ktorej pozycji nastepna porcja; rowne n = koniec
+ * @return dlugosc tekstu
+ */
+size_t flora_net_aps_json(char *buf, size_t cap, const flora_wifi_ap_t *aps, size_t n,
+                          size_t from, size_t *next);
 
 /**
  * @brief Szuka sieci WiFi w tle i publikuje wynik na "wifi_scan" (bez retain):

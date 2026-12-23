@@ -23,6 +23,7 @@
 #include "bringup_power.h"
 #include "hub_auto.h"
 #include "hub_autocfg.h"
+#include "hub_ble.h"
 #include "hub_spool.h"
 #include "hub_diag.h"
 #include "hub_links.h"
@@ -95,6 +96,9 @@ static void bringup_task(void *arg)
      * wszystkie domyslnie wylaczone, przelaczniki w hub_autocfg.h. Przed
      * komendami, zeby cmd/goto czy cmd/mission trafialy w gotowe moduly. */
     hub_auto_start();
+    if (hub_ble_start() != ESP_OK) {
+        ESP_LOGE(TAG, "konfiguracja przez Bluetooth niedostepna");
+    }
     if (hub_remote_start() != ESP_OK) {
         ESP_LOGE(TAG, "sterowanie przez MQTT niedostepne");
     }
