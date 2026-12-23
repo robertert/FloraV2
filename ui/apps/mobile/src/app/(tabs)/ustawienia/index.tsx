@@ -1,8 +1,9 @@
-import { OTA_ACTIVE, type AutoSwitch } from "@flora/core";
+import { OTA_ACTIVE, netFailText, type AutoSwitch } from "@flora/core";
+import { router } from "expo-router";
 import { Alert } from "react-native";
-import { isOnline, logOut, useSession, useSnapshot } from "../../flora";
-import { useTheme } from "../../theme";
-import { Btn, Group, Row, Screen, Title, Toggle, Txt, useCommand } from "../../ui";
+import { isOnline, logOut, useSession, useSnapshot } from "../../../flora";
+import { useTheme } from "../../../theme";
+import { Btn, Group, Row, Screen, Title, Toggle, Txt, useCommand } from "../../../ui";
 
 /** Pytanie przed komenda, ktorej nie da sie latwo cofnac. */
 const ask = (title: string, text: string, yes: string) => new Promise<boolean>((resolve) =>
@@ -21,6 +22,7 @@ export default function Ustawienia() {
   const a = s.data["config_auto"];
   const on = (k: AutoSwitch) => (a ? !!a[k] : undefined);
   const o = s.data["tele/ota"];
+  const net = s.data["net"];
   const updating = !!o?.state && OTA_ACTIVE.includes(o.state);
   const version = o?.current ?? (s.data["tele/boot"] as { version?: string } | undefined)?.version ?? "wersja nieznana";
 
@@ -50,6 +52,9 @@ export default function Ustawienia() {
         <Row title="Maszt z głowicą">
           <Toggle label="Maszt z głowicą" value={s.data["tele/mast"]?.on} disabled={!online}
                   onChange={(v) => run("mast", v ? "on" : "off")} /></Row>
+        <Row title="Sieć WiFi" sub={!net ? (s.data["config"] as { wifi_ssid?: string } | undefined)?.wifi_ssid
+          : net.src === "nvs" ? net.ssid : `${net.ssid} (zamiast ${net.want}: ${netFailText(net)})`}>
+          <Btn small kind="tint" label="Zmień" disabled={!online} onPress={() => router.push("/ustawienia/wifi")} /></Row>
         <Row title="Oprogramowanie" sub={updating ? `Aktualizacja do ${o?.to || "najnowszej"}: ${o?.pct ?? 0}%`
           : o?.state === "failed" ? `${version}, ostatnia aktualizacja nieudana${o.err ? ": " + o.err : ""}` : version}>
           <Btn small kind="tint" label="Aktualizuj" busy={ota.busy || updating} disabled={!online}

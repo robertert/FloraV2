@@ -62,6 +62,7 @@ static void net_task(void *arg)
     static const flora_net_cfg_t cfg = {
         .client_id    = "flora-head",
         .status_topic = "headstatus",
+        .net_topic    = "headnet",
         .on_mqtt      = on_mqtt,
     };
     esp_err_t r = flora_net_connect(&cfg);

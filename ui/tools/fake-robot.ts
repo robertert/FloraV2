@@ -17,6 +17,7 @@
 import { connect } from "mqtt";
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const oldFw = process.argv.includes("--stary-firmware");   /* bez raportu o sieci */
 const url = args[0] ?? "mqtt://localhost:18830";
 const base = (args[1] ?? "sim/robot1").replace(/\/+$/, "");
 if (base.startsWith("flora/")) {
@@ -46,10 +47,34 @@ let still = process.argv.includes("--stoi");   /* bez jazdy po okregu, utyku i p
 let ota = -1;                  /* postep aktualizacji [%], -1 = brak */
 const ML_S = 4.2;
 
+/* WiFi jak w flora_net.c: dobre haslo to "dobrehaslo", siec "zasieg" jest niewidoczna.
+ * Po restarcie jednostka wraca z raportem, czy weszla do nowej sieci. */
+const OLD_WIFI = "sim-wifi";
+const wifi: Record<string, { ssid: string; pass: string; ok: string }> = {
+  net: { ssid: OLD_WIFI, pass: "dobrehaslo", ok: OLD_WIFI }, headnet: { ssid: OLD_WIFI, pass: "dobrehaslo", ok: OLD_WIFI },
+};
+function pubNet(topic: "net" | "headnet") {
+  const w = wifi[topic]!;
+  const fail = w.ssid === "zasieg" ? "no_ap" : w.pass !== "dobrehaslo" ? "auth" : "none";
+  if (fail === "none") w.ok = w.ssid;
+  pub(topic, { id: Math.random().toString(16).slice(2, 10), ssid: w.ok, want: w.ssid, src: fail === "none" ? "nvs" : "prev", fail }, true);
+}
+function reboot(topic: "net" | "headnet") {
+  const st = topic === "net" ? "status" : "headstatus";
+  setTimeout(() => pub(st, "offline", true), 500);
+  setTimeout(() => { pub(st, "online", true); pubNet(topic); }, topic === "net" ? 6000 : 9000);
+}
+function setWifi(topic: "net" | "headnet", key: string, v: string): string {
+  if (!v) return "ESP_ERR_INVALID_ARG";
+  wifi[topic]![key === "wifi_ssid" ? "ssid" : "pass"] = v;
+  return "ok";
+}
+
 c.on("connect", () => {
   console.log("fake-robot: polaczony z", url, "prefiks", base);
-  c.subscribe(base + "/cmd/#");
+  c.subscribe([base + "/cmd/#", base + "/headcmd/#"]);
   pub("status", "online", true);
+  if (!oldFw) { pubNet("net"); pubNet("headnet"); }
   pub("headstatus", "online", true);
   pub("config_tags/1", { x_mm: 3000, y_mm: 1500 }, true);
   pub("config_tags/2", { x_mm: 3000, y_mm: -1500 }, true);
@@ -75,6 +100,15 @@ c.on("connect", () => {
 });
 
 c.on("message", (topic, buf) => {
+  if (topic.startsWith(base + "/headcmd/")) {
+    const cmd = topic.slice(base.length + 9), v = buf.toString().trim();
+    let r = "ok";
+    if (cmd === "config/wifi_ssid" || cmd === "config/wifi_pass") r = setWifi("headnet", cmd.slice(7), v);
+    else if (cmd === "reboot") reboot("headnet");
+    console.log("headcmd/" + cmd, cmd.endsWith("_pass") ? "***" : JSON.stringify(v), "->", r);
+    pub("headack/" + cmd, r);
+    return;
+  }
   const cmd = topic.slice(base.length + 5);
   const arg = buf.toString().trim();
   let res = "ok";
@@ -103,7 +137,9 @@ c.on("message", (topic, buf) => {
       else { pumpUntil = t + Math.min(ms, 10000) / 1000; pumpEnd = pumpUntil; dayMl += Math.min(ms, 10000) / 1000 * ML_S; }
     }
   } else if (cmd === "ota") ota = 0;
-  console.log("cmd/" + cmd, JSON.stringify(arg), "->", res);
+  else if (cmd === "config/wifi_ssid" || cmd === "config/wifi_pass") res = setWifi("net", cmd.slice(7), arg);
+  else if (cmd === "reboot") reboot("net");
+  console.log("cmd/" + cmd, cmd.endsWith("_pass") ? "***" : JSON.stringify(arg), "->", res);
   pub("ack/" + cmd, res);
 });
 

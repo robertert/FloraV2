@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
-  gestureView, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+  gestureView, changeWifi, headWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
 
 describe("store", () => {
@@ -308,5 +308,62 @@ describe("mapa w telefonie", () => {
     expect(gotoProblem({ ...ok, "config_auto": { pilot_en: 0 } }, { x: 0, y: 0 })).toContain("Ustawieniach");
     expect(gotoProblem({ ...ok, "config_drive": { drive_mode: "pwm" } }, { x: 0, y: 0 })).toContain("PID");
     expect(gotoProblem({}, { x: 0, y: 0 })).toContain("pozycji");
+  });
+});
+
+describe("zmiana WiFi", () => {
+  const rep = (id: string, src = "nvs", fail = "none") => JSON.stringify({ id, ssid: "dom", want: "nowa", src, fail });
+  /** Robot, ktory potwierdza komendy i po restarcie bryly wysyla raporty. */
+  function rig(o: { head?: boolean; refuse?: string; hub?: string; headRep?: string } = {}) {
+    const store = createRobotStore();
+    const sent: string[] = [];
+    const cbs = new Set<(rel: string, text: string) => void>();
+    const say = (rel: string, text: string) => { ingest(store, rel, text); for (const cb of [...cbs]) cb(rel, text); };
+    const on = (head: boolean) => (cmd: string, p: string | number = "") => {
+      const full = (head ? "head:" : "") + cmd;
+      sent.push(full + "=" + p);
+      setTimeout(() => {
+        say((head ? "headack/" : "ack/") + cmd, full === o.refuse ? "ESP_ERR_INVALID_ARG" : "ok");
+        if (full === "reboot") { if (o.hub) say("net", o.hub); if (o.headRep) say("headnet", o.headRep); }
+      }, 0);
+    };
+    say("net", rep("a"));
+    if (o.head) { say("headstatus", "online"); say("headnet", rep("b")); }
+    const conn = { connected: true, send: on(false), sendHead: on(true), onRaw: (cb: (r: string, t: string) => void) => { cbs.add(cb); return () => cbs.delete(cb); } };
+    return { store, sent, conn };
+  }
+
+  it("zapisuje obie jednostki, dopiero potem restartuje", async () => {
+    const { store, sent, conn } = rig({ head: true, hub: rep("c"), headRep: rep("d") });
+    const phases: string[] = [];
+    const r = await changeWifi(conn, store, "nowa", "haslo123", (p) => phases.push(p), 50, 50);
+    expect(r).toMatchObject({ ok: true, hub: { id: "c" }, head: { id: "d" } });
+    expect(sent).toEqual(["head:config/wifi_ssid=nowa", "head:config/wifi_pass=haslo123",
+      "config/wifi_ssid=nowa", "config/wifi_pass=haslo123", "head:reboot=1", "reboot=1"]);
+    expect(phases).toEqual(["save", "reboot", "wait"]);
+  });
+  it("odmowa zapisu = bez restartu", async () => {
+    const { store, sent, conn } = rig({ head: true, refuse: "config/wifi_pass" });
+    expect(await changeWifi(conn, store, "nowa", "haslo123", undefined, 50, 50))
+      .toMatchObject({ ok: false, why: "command", unit: "hub", saved: true });
+    expect(sent.some((x) => x.includes("reboot"))).toBe(false);
+  });
+  it("powrot do starej sieci to nie sukces, a stary raport nie jest nowym", async () => {
+    const back = rig({ hub: rep("c", "prev", "auth") });
+    expect(await changeWifi(back.conn, back.store, "nowa", "zlehaslo", undefined, 50, 50)).toMatchObject({ ok: false, why: "fallback" });
+    const same = rig({ hub: rep("a") });
+    expect(await changeWifi(same.conn, same.store, "nowa", "haslo123", undefined, 30, 50)).toEqual({ ok: false, why: "missing" });
+  });
+  it("glowica: brak, stary firmware, nie wrocila", async () => {
+    expect(headWifi({ data: {} })).toBe("offline");
+    expect(headWifi({ headStatus: "online", data: {} })).toBe("old");
+    const { store, conn } = rig({ head: true, hub: rep("c") });
+    expect(await changeWifi(conn, store, "nowa", "haslo123", undefined, 30, 50)).toMatchObject({ ok: true, head: "missing" });
+  });
+  it("sprawdza dane przed wyslaniem", () => {
+    expect(wifiProblem("Dom 2.4", "haslo123")).toBeNull();
+    expect(wifiProblem("ą".repeat(16), "haslo123")).toBeNull();
+    for (const [s, p] of [["", "haslo123"], ["ą".repeat(17), "haslo123"], ["dom ", "haslo123"], ["-", "haslo123"], ["dom", "krotkie"], ["dom", "x".repeat(64)], ["dom", "haslo123 "]] as const)
+      expect(wifiProblem(s, p)).not.toBeNull();
   });
 });

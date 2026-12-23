@@ -64,9 +64,10 @@ wiec zerwane WiFi nie zostawi jadacego robota.
 **Do jakiego brokera laczy sie robot** - po kolei, az ktorys odpowie:
 
 1. ustawienia z NVS (zmieniane zdalnie, patrz nizej),
-2. serwer wkompilowany w firmware (`FLORA_MQTT_URI_DEFAULT` w `flora_board.h`,
+2. poprzednia siec WiFi, ktora dzialala (po zmianie na zle dane),
+3. serwer wkompilowany w firmware (`FLORA_MQTT_URI_DEFAULT` w `flora_board.h`,
    TLS, login `robot1`, haslo z NVS - w kodzie go nie ma),
-3. broker na Macu po nazwie mDNS (`Roberts-MacBook-Pro.local`), bez hasel.
+4. broker na Macu po nazwie mDNS (`Roberts-MacBook-Pro.local`), bez hasel.
 
 Haslo brokera trzeba wpisac raz (`cmd/config/mqtt_pass`, z lokalnego panelu,
 gdy robot jest na brokerze Maca). Przezywa zwykle flashowanie, znika dopiero
@@ -117,6 +118,7 @@ tematow, osobne nazwy:
 | Temat | Co |
 |---|---|
 | `headstatus` | `online` / `offline` (retain + testament) |
+| `headnet` | siec, w ktorej glowica faktycznie jest (retain) |
 | `head/log` | logi W i E, caly start, wiecej na zadanie |
 | `head/boot` | wersja, powod restartu, licznik startow |
 | `head/ota` | stan aktualizacji |

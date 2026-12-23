@@ -1,11 +1,9 @@
 import { PUMP_CODES, WATER_PL, label } from "@flora/core";
-import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { isOnline, useSnapshot } from "../../../flora";
-import { Icon } from "../../../icons";
 import { useTheme } from "../../../theme";
-import { Btn, Card, Screen, Toggle, Txt, comma, useCommand } from "../../../ui";
+import { BackTitle, Btn, Card, Screen, Toggle, Txt, comma, useCommand } from "../../../ui";
 
 /** hub_telemetry.h HUB_PUMP_MAX_RUN_MS i flora_pump.h min_interval_ms */
 const MAX_RUN_S = 10, REST_S = 60;
@@ -46,13 +44,7 @@ export default function Podlewanie() {
 
   return (
     <Screen>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Wróć" onPress={() => router.back()}
-                   style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="back" color={c.ink} />
-        </Pressable>
-        <Txt size={22} weight="700">Podlewanie</Txt>
-      </View>
+      <BackTitle>Podlewanie</BackTitle>
 
       <View style={{ paddingHorizontal: 4, paddingVertical: 6 }}>
         <Txt size={15} color={c.muted}>Wilgotność gleby</Txt>

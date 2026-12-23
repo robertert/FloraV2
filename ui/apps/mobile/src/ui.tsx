@@ -1,11 +1,14 @@
 /** Wspolne klocki ekranow. */
 import { command, failText, type CommandResult } from "@flora/core";
+import { router } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
 import {
-  ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View, type StyleProp, type TextStyle, type ViewStyle,
+  ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, TextInput, View,
+  type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { flora } from "./flora";
+import { Icon } from "./icons";
 import { useTheme } from "./theme";
 
 export const TAB_H = 64, BAR_H = 60;
@@ -52,6 +55,7 @@ export function Screen({ children, gap = 12 }: { children: ReactNode; gap?: numb
   const { content } = useBottom();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }}
+                keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
                 contentContainerStyle={{ paddingTop: top + 6, paddingHorizontal: 16, paddingBottom: content, gap }}>
       {children}
     </ScrollView>
@@ -64,6 +68,32 @@ export function Title({ children, right }: { children: string; right?: ReactNode
       <Text accessibilityRole="header" maxFontSizeMultiplier={1.2}
             style={{ fontSize: 32, fontWeight: "700", letterSpacing: -0.5, color: useTheme().ink }}>{children}</Text>
       {right}
+    </View>
+  );
+}
+
+/** Naglowek podekranu z przyciskiem powrotu. */
+export function BackTitle({ children }: { children: string }) {
+  const c = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Wróć" onPress={() => router.back()}
+                 style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="back" color={c.ink} />
+      </Pressable>
+      <Txt size={22} weight="700">{children}</Txt>
+    </View>
+  );
+}
+
+export function Field({ label, ...p }: { label: string } & TextInputProps) {
+  const c = useTheme();
+  return (
+    <View style={{ gap: 6 }}>
+      <Txt size={14} weight="500" color={c.muted}>{label}</Txt>
+      <TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} spellCheck={false} {...p}
+                 style={{ height: 52, paddingHorizontal: 16, borderWidth: 1.5, borderColor: c.field, borderRadius: 16,
+                          backgroundColor: c.card, color: c.ink, fontSize: 17 }} />
     </View>
   );
 }

@@ -275,6 +275,10 @@
 #define FLORA_NVS_NS_NET "net"
 #define FLORA_NVS_WIFI_SSID "wifi_ssid"
 #define FLORA_NVS_WIFI_PASS "wifi_pass"
+/* Ostatnia siec, ktora doprowadzila do brokera (flora_net.c). Zapisuje ja sam
+ * robot; po zmianie WiFi na zle dane wraca wlasnie do niej. */
+#define FLORA_NVS_WIFI_PREV_SSID "wifi_prev_ssid"
+#define FLORA_NVS_WIFI_PREV_PASS "wifi_prev_pass"
 #define FLORA_NVS_MQTT_URI "mqtt_uri"
 /* Login i haslo brokera. Bez wpisu w NVS login to FLORA_MQTT_USER_DEFAULT,
  * a hasla nie ma wcale. Ustawiane zdalnie: cmd/config/mqtt_user, mqtt_pass. */

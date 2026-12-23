@@ -53,7 +53,7 @@ moze pasc na konflikcie wersji Reacta.
 
 ```sh
 mosquitto -c tools/mosquitto-sim.conf    # terminal 1, z katalogu ui/
-npm run fake                             # terminal 2 (-- --stoi: stoi i czeka na komendy)
+npm run fake                             # terminal 2 (-- --stoi: stoi i czeka na komendy; haslo WiFi: dobrehaslo)
 npm run dev                              # terminal 3
 ```
 

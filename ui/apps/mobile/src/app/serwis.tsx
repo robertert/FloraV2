@@ -1,22 +1,10 @@
 /** Tryb serwisowy: logowanie wprost do serwera, jak w panelu WWW. */
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, ScrollView, TextInput, View, type TextInputProps } from "react-native";
+import { Image, KeyboardAvoidingView, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_ACCOUNT, logIn, normalizeUrl } from "../flora";
 import { useTheme } from "../theme";
-import { Btn, Txt } from "../ui";
-
-function Field({ label, ...p }: { label: string } & TextInputProps) {
-  const c = useTheme();
-  return (
-    <View style={{ gap: 6 }}>
-      <Txt size={14} weight="500" color={c.muted}>{label}</Txt>
-      <TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} spellCheck={false} {...p}
-                 style={{ height: 52, paddingHorizontal: 16, borderWidth: 1.5, borderColor: c.field, borderRadius: 16,
-                          backgroundColor: c.card, color: c.ink, fontSize: 17 }} />
-    </View>
-  );
-}
+import { Btn, Field, Txt } from "../ui";
 
 export default function Serwis() {
   const c = useTheme();

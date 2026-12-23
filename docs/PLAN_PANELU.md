@@ -107,9 +107,11 @@ z nastepnym tagiem `server-v*`.
 - Projekt funkcjonalny i makieta: [`APKA_PROJEKT.md`](APKA_PROJEKT.md) (zatwierdzone 22.12.2026).
 - `ui/apps/mobile` (Expo, dev build, EAS -> TestFlight).
 - Tryb serwisowy, Robot, STOP, Jazda, Podlewanie, Ustawienia, Mapa - ZROBIONE (22.12.2026),
-  sprawdzone w symulatorze iPhone'a z udawanym robotem. Zostaje: proba na telefonie
-  z prawdziwym robotem, siec WiFi (wymaga zmiany w firmware), pierwszy build w TestFlight
-  (konfiguracja gotowa: `npm run testflight`, opis w `ui/README.md`).
+  sprawdzone w symulatorze iPhone'a z udawanym robotem. Build 0.1.0 (4) na EAS gotowy
+  (`npm run testflight`, opis w `ui/README.md`).
+- Siec WiFi robota z apki - ZROBIONE (23.12.2026) z firmware (`flora_net.c`: raport,
+  powrot do poprzedniej sieci). Sprawdzone testem hostowym i w symulatorze, nie na plytce.
+- Zostaje: proba z prawdziwym robotem, w tym zmiana WiFi.
 - Apka jest POZA npm workspaces (wlasny `package-lock.json`): Expo wymaga dokladnie
   swojej wersji Reacta. Wspolny kod bierze ze zrodel `packages/core` (`metro.config.js`).
 - Spike mqtt.js w React Native - ZROBIONE (22.12.2026), dziala bez polyfilli

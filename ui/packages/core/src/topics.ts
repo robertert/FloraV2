@@ -161,6 +161,21 @@ export interface ConfigDrive {
 /** flora_ota.c - stan aktualizacji */
 export interface OtaStatus { state?: string; pct?: number; to?: string; err?: string; current?: string; [k: string]: unknown }
 
+/**
+ * flora_net.c - siec, z ktora robot FAKTYCZNIE sie polaczyl (retain). Bryla na
+ * "net", glowica na "headnet". Brak tematu = firmware sprzed tej funkcji.
+ */
+export interface NetReport {
+  /** Losowy po kazdym starcie: po nim widac, ze raport jest nowy. */
+  id: string;
+  ssid: string;
+  /** Siec zapisana w ustawieniach. */
+  want: string;
+  src: "nvs" | "prev" | "default" | "local";
+  /** Czemu siec z ustawien nie zadzialala. */
+  fail: "none" | "no_ap" | "auth" | "wifi" | "broker";
+}
+
 /** tele/log i head/log */
 export interface LogLine { lvl: "E" | "W" | "I" | "D" | "V"; t_ms: number; tag?: string; msg: string }
 
@@ -194,6 +209,8 @@ export interface TopicMap {
   "config_cal": ConfigCal;
   "tele/ota": OtaStatus;
   "head/ota": OtaStatus;
+  "net": NetReport;
+  "headnet": NetReport;
 }
 export type KnownTopic = keyof TopicMap;
 

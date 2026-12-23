@@ -1,0 +1,16 @@
+/* Wartosci testowe zamiast prawdziwych danych sieci. */
+#pragma once
+#define FLORA_WIFI_SSID_DEFAULT "hotspot"
+#define FLORA_WIFI_PASS_DEFAULT "hotspot-haslo"
+#define FLORA_MQTT_URI_DEFAULT "mqtts://serwer"
+#define FLORA_MQTT_USER_DEFAULT "robot1"
+#define FLORA_MQTT_URI_LOCAL "mqtt://mac"
+#define FLORA_MQTT_BASE_TOPIC "flora/robot1"
+#define FLORA_NVS_NS_NET "net"
+#define FLORA_NVS_WIFI_SSID "wifi_ssid"
+#define FLORA_NVS_WIFI_PASS "wifi_pass"
+#define FLORA_NVS_WIFI_PREV_SSID "wifi_prev_ssid"
+#define FLORA_NVS_WIFI_PREV_PASS "wifi_prev_pass"
+#define FLORA_NVS_MQTT_URI "mqtt_uri"
+#define FLORA_NVS_MQTT_USER "mqtt_user"
+#define FLORA_NVS_MQTT_PASS "mqtt_pass"

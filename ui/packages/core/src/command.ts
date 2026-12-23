@@ -14,19 +14,21 @@ export type CommandResult =
   | { ok: false; why: "timeout" }
   | { ok: false; why: "offline" };
 
-type Conn = Pick<FloraConnection, "connected" | "send" | "onRaw">;
+type Conn = Pick<FloraConnection, "connected" | "send" | "onRaw"> & Partial<Pick<FloraConnection, "sendHead">>;
 
 export function command(
   conn: Conn, cmd: string, payload: string | number = "", timeoutMs = ACK_TIMEOUT_MS,
+  /** Komenda do glowicy: headcmd/<cmd>, odpowiedz na headack/<cmd>. */
+  head = false,
 ): Promise<CommandResult> {
   if (!conn.connected) return Promise.resolve({ ok: false, why: "offline" });
   return new Promise((resolve) => {
     const done = (r: CommandResult) => { clearTimeout(timer); off(); resolve(r); };
     const timer = setTimeout(() => done({ ok: false, why: "timeout" }), timeoutMs);
     const off = conn.onRaw((rel, text) => {
-      if (rel === "ack/" + cmd) done(text === "ok" ? { ok: true } : { ok: false, why: "refused", code: text });
+      if (rel === (head ? "headack/" : "ack/") + cmd) done(text === "ok" ? { ok: true } : { ok: false, why: "refused", code: text });
     });
-    conn.send(cmd, payload);
+    if (head) conn.sendHead?.(cmd, payload); else conn.send(cmd, payload);
   });
 }
 
