@@ -26,7 +26,22 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Do zeskanowania kodu z naklejki na robocie.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "@orbital-systems/react-native-esp-idf-provisioning",
+        {
+          "transport": "ble",
+          "bluetoothAlwaysPermission": "Do połączenia z robotem obok i ustawienia jego sieci WiFi."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

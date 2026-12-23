@@ -11,4 +11,5 @@ export * from "./command";
 export * from "./stop";
 export * from "./goto";
 export * from "./wifi";
+export * from "./ble";
 export * from "./series";

@@ -143,6 +143,16 @@ static esp_err_t on_wifi(uint32_t session, const uint8_t *in, ssize_t inlen,
     return reply("{\"ok\":true}", out, outlen);
 }
 
+static esp_err_t on_login(uint32_t session, const uint8_t *in, ssize_t inlen,
+                          uint8_t **out, ssize_t *outlen, void *ctx)
+{
+    char user[33], pass[65], buf[sizeof user + sizeof pass];
+    flora_id_login(user, sizeof user, pass, sizeof pass);
+    snprintf(buf, sizeof buf, "%s\n%s", user, pass);
+    ESP_LOGW(TAG, "telefon pobral login do serwera");
+    return reply(buf, out, outlen);
+}
+
 /* ---- uruchamianie i zatrzymywanie (wlasne zadanie) ---- */
 
 static void on_transport(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -216,6 +226,7 @@ static esp_err_t start(ble_t *b)
     static protocomm_ble_name_uuid_t eps[] = {
         { "prov-session", 0xFF51 }, { "proto-ver", 0xFF53 },
         { "flora-info",   0xFF61 }, { "flora-scan", 0xFF62 }, { "flora-wifi", 0xFF63 },
+        { "flora-login",  0xFF64 },
     };
     protocomm_ble_config_t cfg = {
         /* a3e1xxxx-6f1d-4c0b-9b57-0f1e2d3c4b5a, od konca */
@@ -244,6 +255,7 @@ static esp_err_t start(ble_t *b)
     if (err == ESP_OK) { err = protocomm_add_endpoint(b->pc, "flora-info", on_info, NULL); }
     if (err == ESP_OK) { err = protocomm_add_endpoint(b->pc, "flora-scan", on_scan, NULL); }
     if (err == ESP_OK) { err = protocomm_add_endpoint(b->pc, "flora-wifi", on_wifi, NULL); }
+    if (err == ESP_OK) { err = protocomm_add_endpoint(b->pc, "flora-login", on_login, NULL); }
     return err;
 }
 

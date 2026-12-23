@@ -14,8 +14,10 @@ export default function Root() {
     <>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-        <Stack.Protected guard={!!account}><Stack.Screen name="(tabs)" /></Stack.Protected>
-        <Stack.Protected guard={!account}><Stack.Screen name="serwis" /></Stack.Protected>
+        <Stack.Protected guard={!!account} redirectTo="start"><Stack.Screen name="(tabs)" /></Stack.Protected>
+        <Stack.Protected guard={!account} redirectTo="(tabs)"><Stack.Screen name="start" /><Stack.Screen name="serwis" /></Stack.Protected>
+        {/* Poza straznikami: konto pojawia sie w trakcie dodawania. */}
+        <Stack.Screen name="dodaj" />
       </Stack>
     </>
   );

@@ -54,7 +54,7 @@ export default function Ustawienia() {
                   onChange={(v) => run("mast", v ? "on" : "off")} /></Row>
         <Row title="Sieć WiFi" sub={!net ? (s.data["config"] as { wifi_ssid?: string } | undefined)?.wifi_ssid
           : net.src === "nvs" ? net.ssid : `${net.ssid} (zamiast ${net.want}: ${netFailText(net)})`}>
-          <Btn small kind="tint" label="Zmień" disabled={!online} onPress={() => router.push("/ustawienia/wifi")} /></Row>
+          <Btn small kind="tint" label="Zmień" onPress={() => router.push("/ustawienia/wifi")} /></Row>
         <Row title="Oprogramowanie" sub={updating ? `Aktualizacja do ${o?.to || "najnowszej"}: ${o?.pct ?? 0}%`
           : o?.state === "failed" ? `${version}, ostatnia aktualizacja nieudana${o.err ? ": " + o.err : ""}` : version}>
           <Btn small kind="tint" label="Aktualizuj" busy={ota.busy || updating} disabled={!online}

@@ -1,16 +1,18 @@
 /** Tryb serwisowy: logowanie wprost do serwera, jak w panelu WWW. */
 import { robotBase, robotName } from "@flora/core";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, ScrollView } from "react-native";
+import { KeyboardAvoidingView, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_ACCOUNT, logIn, normalizeUrl } from "../flora";
 import { useTheme } from "../theme";
-import { Btn, Field, Txt } from "../ui";
+import { BackTitle, Btn, Field, Txt } from "../ui";
 
 export default function Serwis() {
   const c = useTheme();
+  const { s } = useLocalSearchParams<{ s?: string }>();
   const { top, bottom } = useSafeAreaInsets();
-  const [a, setA] = useState({ ...DEFAULT_ACCOUNT, base: robotName(DEFAULT_ACCOUNT.base) });
+  const [a, setA] = useState({ ...DEFAULT_ACCOUNT, base: s || robotName(DEFAULT_ACCOUNT.base) });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: keyof typeof a) => (v: string) => { setA((p) => ({ ...p, [k]: v })); setErr(""); };
@@ -23,8 +25,7 @@ export default function Serwis() {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView keyboardShouldPersistTaps="handled"
                   contentContainerStyle={{ paddingTop: top + 8, paddingBottom: bottom + 16, paddingHorizontal: 16, gap: 12 }}>
-        <Image source={require("../../assets/robot.png")} style={{ height: 170, width: 150, alignSelf: "center" }} resizeMode="contain" />
-        <Txt size={32} weight="700" style={{ textAlign: "center" }}>Tryb serwisowy</Txt>
+        <BackTitle>Tryb serwisowy</BackTitle>
         <Field label="Serwer" value={a.url} onChangeText={set("url")} keyboardType="url" />
         <Field label="Numer seryjny robota" value={a.base} onChangeText={set("base")} />
         <Field label="Login" value={a.user} onChangeText={set("user")} textContentType="username" />

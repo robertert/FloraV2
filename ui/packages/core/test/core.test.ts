@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
-  gestureView, changeWifi, robotBase, robotName, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+  bleJoin, bleLogin, bleScan, labelProblem, parseLabel, gestureView, changeWifi, robotBase, robotName, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
 
 describe("store", () => {
@@ -387,4 +387,57 @@ it("numer robota <-> prefiks tematow", () => {
   expect(["fl-k7m3xq", " FL-K7M3XQ ", "flora/robot1/", "sim/robot1"].map(robotBase))
     .toEqual(["flora/fl-k7m3xq", "flora/fl-k7m3xq", "flora/robot1", "sim/robot1"]);
   expect(["flora/fl-k7m3xq", "sim/robot1"].map(robotName)).toEqual(["fl-k7m3xq", "sim/robot1"]);
+});
+
+describe("Bluetooth", () => {
+  /** Robot, ktory na kolejne pytania do punktu daje kolejne odpowiedzi (ostatnia w kolko). */
+  const link = (replies: Record<string, (string | Error)[]>) => {
+    const asked: string[] = [];
+    return { asked, ask: async (path: string, text: string) => {
+      asked.push(path + " " + text);
+      const q = replies[path];
+      const r = q && (q.length > 1 ? q.shift() : q[0]);
+      if (r === undefined || r instanceof Error) throw r ?? new Error("brak punktu");
+      return r;
+    } };
+  };
+  const info = (join: string, server = false, fail = "none") =>
+    JSON.stringify({ serial: "fl-k7m3xq", fw: "x", ssid: "dom", wifi: join === "ok", server, join, fail });
+
+  it("naklejka", () => {
+    expect(parseLabel("flora://dodaj?s=FL-k7m3xq&k=abcd2345")).toEqual({ serial: "fl-k7m3xq", code: "abcd2345" });
+    expect(parseLabel("flora:///dodaj?k=a%26cd2345&s=robot1")).toEqual({ serial: "robot1", code: "a&cd2345" });
+    for (const t of ["https://x.pl/?s=robot1&k=abcd2345", "flora://dodaj?s=robot1", "flora://dodaj?s=a/b&k=abcd2345", "flora://dodaj?s=%&k=abcd2345"])
+      expect(parseLabel(t)).toBeNull();
+    expect(labelProblem({ serial: "robot1", code: "krotki" })).toMatch(/Kod/);
+  });
+
+  it("skan w porcjach", async () => {
+    const l = link({ "flora-scan": ['{"state":"busy","next":-1,"aps":[]}', '{"state":"busy","next":-1,"aps":[]}',
+      '{"state":"ok","next":1,"aps":[{"ssid":"b","rssi":-70,"ok":true}]}', '{"state":"ok","next":-1,"aps":[{"ssid":"a","rssi":-50,"ok":true}]}'] });
+    expect(await bleScan(l, 0)).toEqual({ ok: true, aps: [{ ssid: "a", rssi: -50, ok: true }, { ssid: "b", rssi: -70, ok: true }] });
+    expect(l.asked).toEqual(["flora-scan start", "flora-scan 0", "flora-scan 0", "flora-scan 1"]);
+    expect(await bleScan(link({ "flora-scan": ['{"state":"err","next":-1,"aps":[]}'] }), 0)).toEqual({ ok: false, why: "failed" });
+  });
+
+  it("zmiana sieci", async () => {
+    const phases: string[] = [];
+    const ok = link({ "flora-wifi": ['{"ok":true}'], "flora-info": [info("busy"), new Error("zaklocenia"), info("ok"), info("ok", true)] });
+    expect(await bleJoin(ok, "dom", "tajne123", (p) => phases.push(p), 0)).toMatchObject({ ok: true });
+    expect(ok.asked[0]).toBe("flora-wifi dom\ntajne123");
+    expect(phases).toEqual(["wifi", "server"]);
+    const wifi = ['{"ok":true}'];
+    expect(await bleJoin(link({ "flora-wifi": wifi, "flora-info": [info("failed", true, "auth")] }), "dom", "x", undefined, 0))
+      .toMatchObject({ why: "wifi", info: { fail: "auth" } });
+    expect(await bleJoin(link({ "flora-wifi": wifi, "flora-info": [info("ok")] }), "dom", "x", undefined, 0, 3, 3)).toMatchObject({ why: "server" });
+    expect(await bleJoin(link({ "flora-wifi": wifi, "flora-info": [info("busy")] }), "dom", "x", undefined, 0, 3, 3)).toEqual({ ok: false, why: "timeout" });
+    expect(await bleJoin(link({ "flora-wifi": ['{"err":"busy"}'] }), "dom", "x", undefined, 0)).toEqual({ ok: false, why: "busy" });
+    await expect(bleJoin(link({ "flora-wifi": wifi, "flora-info": [new Error("zerwane")] }), "dom", "x", undefined, 0)).rejects.toThrow("zerwane");
+  });
+
+  it("login do serwera", async () => {
+    expect(await bleLogin(link({ "flora-login": ["robot1\nhaslo"] }))).toEqual({ user: "robot1", pass: "haslo" });
+    expect(await bleLogin(link({ "flora-login": ["robot1\n"] }))).toBeNull();
+    expect(await bleLogin(link({}))).toBeNull();
+  });
 });

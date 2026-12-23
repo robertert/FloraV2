@@ -36,6 +36,9 @@ npm run typecheck   # osobno, bo apka jest poza workspaces
 Logowanie jak w panelu. Bez robota: serwer `ws://localhost:19001` (na telefonie IP
 Maca i `listener` w mosquitto-sim.conf bez 127.0.0.1), prefiks `sim/robot1`, pusty login.
 
+Dodawanie robota przez Bluetooth dziala tylko na telefonie w apce z TestFlight:
+Expo Go nie ma tego modulu, a symulator nie ma Bluetootha.
+
 ### TestFlight
 
 ```sh

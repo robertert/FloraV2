@@ -11,7 +11,8 @@ import { createStore } from "zustand/vanilla";
 
 export const flora = createFlora();
 
-export interface Account { url: string; base: string; user: string; pass: string }
+/** code = kod parowania z naklejki, gdy robot byl dodany przez Bluetooth. */
+export interface Account { url: string; base: string; user: string; pass: string; code?: string }
 /** Serwer z flora_board.h; w trybie serwisowym mozna go zmienic. */
 export const DEFAULT_ACCOUNT: Account = {
   url: "wss://vps-91a4a09b.vps.ovh.ca/mqtt", base: "flora/robot1", user: "panel", pass: "",
@@ -38,8 +39,29 @@ export async function restoreSession(): Promise<void> {
   if (account) flora.conn.connect(account);
 }
 
+const save = (a: Account) => SecureStore.setItemAsync(KEY, JSON.stringify(a),
+  { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+
+/** Dane jednego robota nie moga zostac na ekranach drugiego. */
+function clearRobot(): void {
+  flora.map.reset();
+  flora.store.setState({ data: {}, lastSeen: {}, logs: [], status: undefined, headStatus: undefined, lastAck: undefined });
+}
+
+/** Zapamietuje kod parowania przy koncie, zeby nie skanowac go drugi raz. */
+export async function rememberCode(code: string): Promise<void> {
+  const { account } = session.getState();
+  if (!account || account.code === code) return;
+  const a = { ...account, code };
+  await save(a);
+  session.setState({ account: a });
+}
+
 /** Zapisuje konto dopiero, gdy serwer je przyjal. Zwraca blad albo "". */
 export async function logIn(a: Account): Promise<string> {
+  const old = session.getState().account;
+  flora.drive.stop();
+  if (old && old.base !== a.base) clearRobot();
   flora.conn.connect(a);
   const err = await new Promise<string>((resolve) => {
     const done = (e: string) => { clearTimeout(timer); off(); resolve(e); };
@@ -49,9 +71,15 @@ export async function logIn(a: Account): Promise<string> {
       else if (/not authori[sz]ed|bad user/i.test(s.connError)) done("Zły login albo hasło.");
     });
   });
-  if (err) { flora.conn.disconnect(); return err; }
-  await SecureStore.setItemAsync(KEY, JSON.stringify(a),
-    { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+  if (err) {
+    flora.conn.disconnect();
+    if (old) {
+      if (old.base !== a.base) clearRobot();
+      flora.conn.connect(old);
+    }
+    return err;
+  }
+  await save(a);
   session.setState({ account: a });
   return "";
 }
@@ -60,8 +88,7 @@ export async function logOut(): Promise<void> {
   flora.drive.stop();
   flora.conn.disconnect();
   await SecureStore.deleteItemAsync(KEY);
-  flora.map.reset();
-  flora.store.setState({ data: {}, lastSeen: {}, logs: [], status: undefined, headStatus: undefined, lastAck: undefined });
+  clearRobot();
   session.setState({ account: null });
 }
 

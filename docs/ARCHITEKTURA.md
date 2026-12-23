@@ -1380,7 +1380,9 @@ ustawionego WiFi, po 2 min bez serwera albo po `cmd/ble on`; po odzyskaniu
 serwera wyłącza się i zwalnia RAM. Szyfrowanie to protocomm Security 2, kodem jest
 `pop` z partycji `fctry` albo `config/ble_pass`; bez kodu Bluetooth nie działa.
 Nowa sieć jest sprawdzana bez restartu i zapisywana dopiero, gdy robot się z nią
-połączy. Protokół: `hub/main/hub_ble.h`, klient na komputer: `tools/ble/flora_ble.py`.
+połączy. Na końcu apka pobiera login robota do serwera i przechodzi na MQTT.
+Protokół: `hub/main/hub_ble.h`, apka: `core/src/ble.ts` i ekran `dodaj.tsx`,
+klient na komputer: `tools/ble/flora_ble.py`.
 
 **Przycisk BOOT** (`hub_button`), trzymany podczas pracy: 3-10 s włącza Bluetooth
 na 10 min, 10-30 s robi reset (kasuje WiFi, przestrzeń `auto`, mapę palików, pozę,

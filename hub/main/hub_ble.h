@@ -16,6 +16,8 @@
  *                             od pozycji n; next = -1 na koncu
  *   flora-wifi  "<ssid>\n<haslo>" -> {"ok":true} | {"err":"arg|busy"},
  *                             wynik w flora-info
+ *   flora-login cokolwiek  -> "<login>\n<haslo>" do serwera, dla apki
+ *                             wlasciciela. Kod parowania dowodzi, ze ma robota.
  *
  * Klient do prob z komputera: tools/ble/flora_ble.py.
  */

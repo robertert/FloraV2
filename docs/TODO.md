@@ -220,7 +220,7 @@ sa osobne dla kazdego robota i wgrane na produkcji: jedno wspolne haslo
 wyciagniete z jednego egzemplarza otwieraloby wszystkie. Kolejnosc:
 
 1. ZROBIONE: numer seryjny i osobne haslo w partycji `fctry`
-   (ARCHITEKTURA 11.1). Zostala naklejka z kodem QR (numer i `pop`).
+   (ARCHITEKTURA 11.1), naklejka z QR obok nich.
 2. **Migracja obecnego robota:** najpierw wydanie, ktore zapisuje do NVS
    biezace WiFi, dopiero nastepne usuwa siec wkompilowana. Inaczej robot
    straci siec po aktualizacji. Broker na Macu zostaje tylko w buildzie dev.
@@ -229,7 +229,8 @@ wyciagniete z jednego egzemplarza otwieraloby wszystkie. Kolejnosc:
 4. **BLE:** w bryle zrobione (`hub/main/hub_ble.h`, ARCHITEKTURA 11.1) i
    sprawdzone na plytce (parowanie, zmiana sieci, ok. 39 kB RAM). Glowica
    dostaje siec od bryly po UART (`FLORA_MSG_WIFI`) - do sprawdzenia na plytce.
-5. **Apka** (`@orbital-systems/react-native-esp-idf-provisioning`): skan naklejki, wybor sieci, przejscie na MQTT.
+5. **Apka:** ekrany napisane (`ui/apps/mobile/src/app/dodaj.tsx`), do
+   sprawdzenia na iPhonie z robotem.
 
 Przed odsprzedaza robota trzeba zmienic haslo na serwerze, bo poprzedni
 wlasciciel ma je w telefonie.

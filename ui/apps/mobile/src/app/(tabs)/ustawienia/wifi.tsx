@@ -1,13 +1,14 @@
 /** Zmiana WiFi robota: bryla i glowica jedna operacja (core/wifi.ts). */
 import {
-  changeWifi, failText, headWifi, netFailText, scanWifi, signalText, wifiProblem,
+  changeWifi, failText, headWifi, netFailText, robotName, scanWifi, wifiProblem,
   type ScanResult, type WifiPhase, type WifiResult,
 } from "@flora/core";
-import { useNavigation } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, View } from "react-native";
-import { flora, isOnline, useSnapshot } from "../../../flora";
+import { ActivityIndicator, Alert, View } from "react-native";
+import { flora, isOnline, useSession, useSnapshot } from "../../../flora";
 import { Icon } from "../../../icons";
+import { Networks } from "../../../Networks";
 import { useTheme } from "../../../theme";
 import { BackTitle, Btn, Card, Field, Group, Row, Screen, Txt } from "../../../ui";
 
@@ -33,43 +34,11 @@ function summary(r: WifiResult, ssid: string): { good: boolean; title: string; t
     + (r.saved ? "Część danych jest już zapisana, więc spróbuj ponownie przed restartem robota." : "Nic nie zostało zapisane.") };
 }
 
-/** Sieci, ktore widzi robot; ostatni wiersz to reczne wpisanie nazwy. */
-function Networks({ scan, current, onPick, onManual, onRescan }: {
-  scan: ScanResult | null; current?: string; onPick: (ssid: string) => void; onManual: () => void; onRescan: () => void;
-}) {
-  const c = useTheme();
-  const aps = scan?.ok ? scan.aps : [];
-  const note = !scan || (scan.ok && aps.length) ? null
-    : scan.ok ? "Robot nie widzi żadnej sieci 2,4 GHz."
-    : scan.why === "old" ? "Ta wersja oprogramowania robota nie umie szukać sieci. Wpisz nazwę ręcznie albo zaktualizuj robota."
-    : "Nie udało się wyszukać sieci. Robot nie może tego robić podczas jazdy ani aktualizacji.";
-  return (
-    <>
-      <Group title="Sieci w zasięgu robota">
-        {scan ? null : <Row title="Szukam sieci..."><ActivityIndicator color={c.green} /></Row>}
-        {aps.map((a) => (
-          <Pressable key={a.ssid} accessibilityRole="button" accessibilityLabel={a.ssid} disabled={!a.ok} accessibilityState={{ disabled: !a.ok }}
-                     onPress={() => onPick(a.ssid)} style={({ pressed }) => ({ opacity: !a.ok ? 0.45 : pressed ? 0.6 : 1 })}>
-            <Row title={a.ssid} sub={!a.ok ? "Nieobsługiwana: bez hasła albo z innym logowaniem"
-              : signalText(a.rssi) + (a.ssid === current ? ", obecna sieć" : "")}>
-              {a.ok ? <Icon name="right" size={20} color={c.muted} /> : null}
-            </Row>
-          </Pressable>
-        ))}
-        <Pressable accessibilityRole="button" accessibilityLabel="Wpisz nazwę ręcznie" onPress={onManual} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-          <Row title="Wpisz nazwę ręcznie" sub="Np. gdy sieć jest ukryta" last><Icon name="right" size={20} color={c.muted} /></Row>
-        </Pressable>
-      </Group>
-      {note ? <Txt size={15} color={c.muted}>{note}</Txt> : null}
-      {scan && !(!scan.ok && scan.why === "old") ? <Btn kind="tint" label="Szukaj ponownie" onPress={onRescan} /> : null}
-    </>
-  );
-}
-
 export default function Wifi() {
   const c = useTheme();
   const s = useSnapshot(500);
   const nav = useNavigation();
+  const { account } = useSession();
   const [ssid, setSsid] = useState(""), [pass, setPass] = useState("");
   const [err, setErr] = useState("");
   const [phase, setPhase] = useState<WifiPhase | null>(null);
@@ -140,7 +109,13 @@ export default function Wifi() {
               {res.text ? <Txt size={15}>{res.text}</Txt> : null}
             </Card>
           ) : net ? <Txt size={15} color={c.muted}>Teraz robot jest w sieci {net.ssid}.</Txt> : null}
-          {!online || block ? <Card><Txt size={15}>{online ? block : "Robot jest offline."}</Txt></Card> : result?.ok ? null
+          {!online ? (
+            <Card style={{ gap: 12 }}>
+              <Txt size={15}>Robot jest offline. Sieć możesz mu zmienić przez Bluetooth, stojąc obok niego.</Txt>
+              <Btn label="Połącz przez Bluetooth" onPress={() => router.push({ pathname: "/dodaj",
+                params: { s: robotName(account?.base ?? ""), k: account?.code ?? "" } })} />
+            </Card>
+          ) : block ? <Card><Txt size={15}>{block}</Txt></Card> : result?.ok ? null
           : mode === "list" ? (
             <Networks scan={scan} current={net?.ssid} onPick={(v) => pick(v, "picked")} onManual={() => pick("", "manual")}
                       onRescan={() => setRound((n) => n + 1)} />

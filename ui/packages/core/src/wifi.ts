@@ -111,6 +111,10 @@ export type ScanResult =
   /** old = firmware bez skanu; failed = skan nieudany albo brak wyniku. */
   | { ok: false; why: "old" | "failed" };
 
+/** Do pokazania: najmocniejsze pierwsze. Nazwa nie w UTF-8 wrocilaby do robota zmieniona. */
+export const usableAps = (aps: WifiAp[]) => aps.filter((a) => !a.ssid.includes("\uFFFD") && !ssidProblem(a.ssid))
+  .sort((a, b) => Number(b.ok) - Number(a.ok) || b.rssi - a.rssi);
+
 /** Sieci, ktore widzi robot (iPhone nie podaje apkom swojej listy). Najmocniejsze pierwsze. */
 export async function scanWifi(conn: Conn, waitMs = SCAN_WAIT_MS, ackMs?: number): Promise<ScanResult> {
   let finish: (s: WifiScan | null) => void = () => {};
@@ -126,9 +130,7 @@ export async function scanWifi(conn: Conn, waitMs = SCAN_WAIT_MS, ackMs?: number
     if (!r.ok) return { ok: false, why: r.why === "refused" && r.code === "ESP_ERR_NOT_SUPPORTED" ? "old" : "failed" };
     const s = await result;
     if (!s?.aps) return { ok: false, why: "failed" };
-    /* Nazwa nie w UTF-8 wrocilaby do robota zmieniona. */
-    const aps = s.aps.filter((a) => !a.ssid.includes("\uFFFD") && !ssidProblem(a.ssid));
-    return { ok: true, aps: aps.sort((a, b) => Number(b.ok) - Number(a.ok) || b.rssi - a.rssi) };
+    return { ok: true, aps: usableAps(s.aps) };
   } finally { clearTimeout(timer); off(); }
 }
 
@@ -139,5 +141,6 @@ const FAIL_PL: Record<NetReport["fail"], string> = {
   auth: "sieć odrzuciła hasło", wifi: "nie udało się połączyć z siecią",
   broker: "sieć działa, ale robot nie dostał się przez nią do serwera",
 };
+export const wifiFailText = (fail: NetReport["fail"]) => FAIL_PL[fail] || FAIL_PL.wifi;
 /** Czemu robot nie jest w sieci z ustawien; "" = jest. */
-export const netFailText = (n: NetReport) => (n.src === "nvs" ? "" : FAIL_PL[n.fail] || FAIL_PL.wifi);
+export const netFailText = (n: NetReport) => (n.src === "nvs" ? "" : wifiFailText(n.fail));
