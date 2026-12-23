@@ -1,0 +1,1 @@
+/* Pusty: opcje podaje kompilator. */

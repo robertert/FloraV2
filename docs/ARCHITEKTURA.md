@@ -378,7 +378,7 @@ Ten sam plik `.c` kompiluje się `gcc` na komputerze i `xtensa-gcc` na ESP.
 | `flora_link_frame` | ramkowanie i parser; prawie czysty C, z ESP-IDF bierze tylko CRC z ROM (`esp_rom_crc.h`) |
 | `flora_wifi` | stacja WiFi z ponawianiem wykładniczym z sufitem i losowym rozrzutem |
 | `flora_mqtt` | klient ESP-MQTT, prefiks tematów, testament |
-| `flora_net` | łańcuch prób: NVS -> poprzednia sieć -> serwer z firmware -> broker lokalny |
+| `flora_net` | łańcuch prób: NVS -> serwer z firmware -> poprzednia sieć |
 | `flora_ota` | aktualizacja z serwera: manifest, SHA-256, próba i powrót |
 | `flora_diag` | logi W/E przez MQTT z buforem startu, informacja o starcie |
 | `flora_store` | NVS: odczyt z domyślną bez zapisu, natychmiastowy commit, float jako u32 |
@@ -1350,22 +1350,20 @@ więc stoi za kluczem; załączany przed jazdą, wyłączany po 10 s bez ruchu
 `flora_wifi`: `esp_wifi_connect()` próbuje dokładnie raz, więc ponawianie
 jest w komponencie - odstęp rośnie wykładniczo, ma sufit i losowy rozrzut.
 
-`flora_net` - łańcuch prób, aż któryś broker odpowie:
+WiFi jest tylko w NVS. Robot bez niego podnosi samo radio i czeka na
+konfigurację przez Bluetooth. `flora_net` - łańcuch prób, aż broker odpowie:
 
-1. ustawienia z NVS (zmieniane zdalnie),
-2. poprzednia sieć WiFi: ostatnia z NVS, która doprowadziła do brokera
-   (`wifi_prev_*`, robot zapisuje ją sam),
-3. serwer wkompilowany w firmware (MQTT po TLS, port 8883; login i hasło
-   robota, nie ma ich w kodzie ani w binarkach OTA),
-4. broker na komputerze deweloperskim po nazwie mDNS, bez haseł.
+1. sieć i serwer z NVS (zmieniane zdalnie),
+2. ta sama sieć, ale adres serwera z firmware i login z produkcji,
+3. poprzednia sieć WiFi, która doprowadziła do brokera (`wifi_prev_*`,
+   robot zapisuje ją sam), z tymi samymi dwoma wariantami serwera,
+4. tylko z `CONFIG_FLORA_DEV_BROKER` (domyślnie wyłączone): broker na
+   komputerze deweloperskim po nazwie mDNS, bez haseł.
 
 Gdy żadna próba nie wyjdzie (np. router startuje dłużej niż robot), w tle
 ponawiana jest ostatnia działająca sieć. Po połączeniu bryła publikuje `net`,
 a głowica `headnet` (retain): sieć faktyczną, zapisaną i powód, gdy to nie ta sama.
 Test hostowy z atrapami: `components/flora_net/host`.
-
-Zły adres albo hasło w NVS nie wymaga kabla - robot przechodzi do kolejnych
-prób, a z lokalnego brokera da się go naprawić.
 
 **Tożsamość robota** (`flora_id`): numer seryjny i hasło są w osobnej
 partycji NVS `fctry` (0x22000), jeden obraz dla bryły i głowicy. Numer jest

@@ -49,7 +49,7 @@ typedef struct {
 typedef void (*flora_wifi_cb_t)(const flora_wifi_info_t *info, void *ctx);
 
 typedef struct {
-    char ssid[33];
+    char ssid[33];       /**< puste = samo radio (skan), bez laczenia */
     char password[65];
 
     uint32_t backoff_min_ms;   /**< pierwszy odstep, 0 bierze domyslny */

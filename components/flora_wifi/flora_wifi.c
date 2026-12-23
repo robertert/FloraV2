@@ -83,7 +83,7 @@ static void schedule_retry(void);
 
 static void retry_cb(void *arg)
 {
-    if (!s_w.running || s_w.hold || s_w.info.state == FLORA_WIFI_CONNECTED) {
+    if (!s_w.running || s_w.hold || !s_w.cfg.ssid[0] || s_w.info.state == FLORA_WIFI_CONNECTED) {
         return;
     }
     s_w.info.state = FLORA_WIFI_CONNECTING;
@@ -98,7 +98,7 @@ static void retry_cb(void *arg)
 
 static void schedule_retry(void)
 {
-    if (!s_w.running || s_w.hold) {
+    if (!s_w.running || s_w.hold || !s_w.cfg.ssid[0]) {
         return;
     }
     if (s_w.cfg.max_retries >= 0 && s_w.info.attempt >= (uint32_t)s_w.cfg.max_retries) {
@@ -178,7 +178,6 @@ esp_err_t flora_wifi_init(const flora_wifi_cfg_t *cfg)
 {
     ESP_RETURN_ON_FALSE(cfg, ESP_ERR_INVALID_ARG, TAG, "cfg == NULL");
     ESP_RETURN_ON_FALSE(!s_w.initialized, ESP_ERR_INVALID_STATE, TAG, "juz zainicjalizowano");
-    ESP_RETURN_ON_FALSE(cfg->ssid[0], ESP_ERR_INVALID_ARG, TAG, "pusty SSID");
 
     memset(&s_w, 0, sizeof(s_w));
     s_w.cfg = *cfg;
@@ -295,7 +294,7 @@ static void release(void)
 esp_err_t flora_wifi_set_network(const char *ssid, const char *password)
 {
     ESP_RETURN_ON_FALSE(s_w.initialized, ESP_ERR_INVALID_STATE, TAG, "nie zainicjalizowano");
-    ESP_RETURN_ON_FALSE(ssid && ssid[0] && password, ESP_ERR_INVALID_ARG, TAG, "pusty SSID");
+    ESP_RETURN_ON_FALSE(ssid && password, ESP_ERR_INVALID_ARG, TAG, "brak danych");
 
     s_w.hold = true;
     esp_timer_stop(s_w.retry_timer);

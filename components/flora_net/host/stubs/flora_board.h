@@ -1,7 +1,5 @@
 /* Wartosci testowe zamiast prawdziwych danych sieci. */
 #pragma once
-#define FLORA_WIFI_SSID_DEFAULT "hotspot"
-#define FLORA_WIFI_PASS_DEFAULT "hotspot-haslo"
 #define FLORA_MQTT_URI_DEFAULT "mqtts://serwer"
 #define FLORA_SERIAL_DEFAULT "robot1"
 #define FLORA_MQTT_URI_LOCAL "mqtt://mac"

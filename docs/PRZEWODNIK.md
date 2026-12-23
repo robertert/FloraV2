@@ -49,8 +49,8 @@ przyjmuje z `flora/robot1/cmd/*` (opis w `hub/main/hub_remote.h`).
 
 1. Broker na Macu (`brew install mosquitto`):
    `mosquitto -c tools/dashboard/mosquitto.conf -v`
-2. Adres brokera dla robota to IP Maca w tej samej sieci:
-   `FLORA_MQTT_URI_DEFAULT` w `flora_board.h` albo klucz `mqtt_uri` w NVS.
+2. Adres brokera dla robota to IP Maca w tej samej sieci: klucz `mqtt_uri`
+   w NVS (`cmd/config/mqtt_uri`).
 3. Panel: `cd ui && npm install && npm run dev`, w przegladarce
    `http://localhost:5173`, adres brokera `ws://<ip-maca>:9001`. Strzalki na
    klawiaturze jada, spacja to STOP. Bez robota: symulator, opis w `ui/README.md`.
@@ -63,15 +63,17 @@ wiec zerwane WiFi nie zostawi jadacego robota.
 
 **Do jakiego brokera laczy sie robot** - po kolei, az ktorys odpowie:
 
-1. ustawienia z NVS (zmieniane zdalnie, patrz nizej),
-2. poprzednia siec WiFi, ktora dzialala (po zmianie na zle dane),
-3. serwer wkompilowany w firmware (`FLORA_MQTT_URI_DEFAULT` w `flora_board.h`,
-   TLS; login i haslo robota z partycji `fctry` albo NVS, w kodzie ich nie ma),
-4. broker na Macu po nazwie mDNS (`Roberts-MacBook-Pro.local`), bez hasel.
+1. WiFi i adres z NVS (zmieniane zdalnie, patrz nizej),
+2. to samo WiFi, serwer z firmware (`FLORA_MQTT_URI_DEFAULT` w `flora_board.h`),
+3. poprzednia siec WiFi, ktora dzialala (po zmianie na zle dane).
 
-Robot bez partycji `fctry` (`robot1`): haslo brokera trzeba wpisac raz (`cmd/config/mqtt_pass`, z lokalnego panelu,
-gdy robot jest na brokerze Maca). Przezywa zwykle flashowanie, znika dopiero
-po `erase-flash`.
+WiFi nie ma w kodzie. Robot, ktory go nie zna (nowy, po resecie albo
+`erase-flash`), czeka na Bluetooth: apka albo `tools/ble/flora_ble.py`.
+
+Robot bez partycji `fctry` (`robot1`) trzyma w NVS takze haslo brokera i kod
+parowania, wiec po `erase-flash` nie wroci ani przez WiFi, ani przez Bluetooth.
+Wtedy wgraj mu `fctry.bin` (`tools/factory/new_robot.py`).
+Broker na Macu jako zapas: `idf.py menuconfig` > "Flora: siec", tylko do prac.
 
 **Ustawienia zdalnie** (karta "Ustawienia" w panelu albo z terminala), zapis
 do NVS, siec i broker dzialaja po restarcie:

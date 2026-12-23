@@ -84,6 +84,9 @@ run spool "$OUT/spool"
 $CC $CFLAGS -Iflora_net/host/stubs -Iflora_net/include -Iflora_wifi/include -Iflora_mqtt/include \
     -Iflora_store/include -Iflora_id/include -o "$OUT/net" flora_net/host/test.c flora_net/flora_net.c flora_id/flora_id.c
 run net "$OUT/net"
+$CC $CFLAGS -DCONFIG_FLORA_DEV_BROKER=1 -Iflora_net/host/stubs -Iflora_net/include -Iflora_wifi/include -Iflora_mqtt/include \
+    -Iflora_store/include -Iflora_id/include -o "$OUT/net_dev" flora_net/host/test.c flora_net/flora_net.c flora_id/flora_id.c
+run net_dev "$OUT/net_dev"
 
 # Nagranie -> odtworzenie: syntetyczny przejazd przez replay (flora_navcore).
 NAVSRC="flora_nav/flora_navcore.c flora_nav/flora_ekf.c flora_nav/flora_sun.c flora_nav/flora_sungate.c"

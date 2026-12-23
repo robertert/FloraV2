@@ -257,17 +257,8 @@
 #define FLORA_DRIVE_VMAX_LIMIT  150.0f
 
 /* ---- Siec: WiFi i MQTT ----
- * ================== DO UZUPELNIENIA ==================
- * Na razie wpisane na sztywno. Sluza jako wartosci DOMYSLNE - aplikacja
- * czyta je z NVS, wiec po pierwszym zapisaniu zmiana nie wymaga juz
- * rekompilacji. Tym samym wzorcem co kalibracja gleby.
- *
- * Uwaga: te stale trafiaja do binarki jawnym tekstem. Przed oddaniem
- * repozytorium na zewnatrz przenies je do NVS i wyczysc stad.
- * =====================================================
- */
-#define FLORA_WIFI_SSID_DEFAULT "iPhone Robert"
-#define FLORA_WIFI_PASS_DEFAULT "SWER1234"
+ * WiFi tu nie ma: robot dostaje je przez Bluetooth (hub_ble.h) albo
+ * cmd/config/wifi_*, i trzyma tylko w NVS. */
 /* Broker docelowy: serwer (tools/server), MQTT z TLS i logowaniem.
  * LOGINU I HASLA TU NIE MA: kazdy robot ma wlasne, w partycji "fctry"
  * (flora_id.h), zeby nie trafialy do repo ani do binarek OTA. */
@@ -275,10 +266,8 @@
 /* Numer seryjny (login i temat flora/<numer>) dla plytek bez partycji "fctry"
  * z danymi z produkcji - patrz flora_id.h. */
 #define FLORA_SERIAL_DEFAULT "robot1"
-/* Zapas: broker na Macu, bez hasel, po nazwie mDNS (DHCP hotspotu zmienia
- * adresy, nazwa zostaje; `scutil --get LocalHostName`). Robot probuje go,
- * gdy serwer nie odpowiada - w domu bez internetu, albo bez hasla w NVS -
- * i wtedy da sie go naprawic z lokalnego panelu. */
+/* Broker na Macu, bez hasel, po nazwie mDNS (`scutil --get LocalHostName`).
+ * Uzywany tylko z opcja CONFIG_FLORA_DEV_BROKER (idf.py menuconfig). */
 #define FLORA_MQTT_URI_LOCAL "mqtt://Roberts-MacBook-Pro.local:1883"
 
 #define FLORA_NVS_NS_NET "net"

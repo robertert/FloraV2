@@ -5,15 +5,17 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
-#include "driver/rmt_encoder.h"
-#include "driver/rmt_tx.h"
 #include "driver/rtc_io.h"
+#include "esp_attr.h"
+#include "esp_cpu.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
+#include "esp_rom_sys.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "soc/gpio_reg.h"
 
 #include "flora_board.h"
 #include "flora_pump.h"
@@ -39,49 +41,49 @@ static const char *TAG = "przycisk";
 static const gpio_num_t LED_PINS[] = { GPIO_NUM_48, GPIO_NUM_38 };
 #define LED_N (sizeof LED_PINS / sizeof LED_PINS[0])
 
-static rmt_channel_handle_t s_led[LED_N];
-static rmt_encoder_handle_t s_enc[LED_N];
-
 enum { OFF = 0x000000, BLUE = 0x000028, RED = 0x280000 };
 
 static void led_init(void)
 {
     for (size_t i = 0; i < LED_N; i++) {
-        const rmt_tx_channel_config_t ch = {
-            .gpio_num = LED_PINS[i], .clk_src = RMT_CLK_SRC_DEFAULT,
-            .resolution_hz = 10000000, .mem_block_symbols = 48, .trans_queue_depth = 2,
-        };
-        /* 0,1 us na takt: 0 = 0,3/0,9 us, 1 = 0,9/0,3 us */
-        const rmt_bytes_encoder_config_t enc = {
-            .bit0 = { .level0 = 1, .duration0 = 3, .level1 = 0, .duration1 = 9 },
-            .bit1 = { .level0 = 1, .duration0 = 9, .level1 = 0, .duration1 = 3 },
-            .flags.msb_first = 1,
-        };
-        if (rmt_new_tx_channel(&ch, &s_led[i]) != ESP_OK ||
-            rmt_new_bytes_encoder(&enc, &s_enc[i]) != ESP_OK || rmt_enable(s_led[i]) != ESP_OK) {
-            ESP_LOGW(TAG, "dioda na GPIO%d niedostepna", LED_PINS[i]);
-            s_led[i] = NULL;
-        }
+        gpio_reset_pin(LED_PINS[i]);
+        gpio_set_level(LED_PINS[i], 0);
+        gpio_set_direction(LED_PINS[i], GPIO_MODE_OUTPUT);
     }
+}
+
+/** 24 bity na oba piny naraz: 0 = 0,3 us stanu wysokiego, 1 = 0,75 us, calosc
+ *  1,25 us. Programowo, bez RMT: przerwanie RMT nalezy do jednego rdzenia
+ *  i zajete tutaj blokowalo termometr 1-Wire. Trwa 30 us. */
+static void IRAM_ATTR led_send(uint32_t grb, uint32_t pins, uint32_t mhz)
+{
+    static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+    const uint32_t zero = mhz * 3 / 10, one = mhz * 3 / 4, bit = mhz * 5 / 4;
+    portENTER_CRITICAL(&lock);
+    for (int i = 23; i >= 0; i--) {
+        uint32_t high = (grb >> i) & 1 ? one : zero;
+        uint32_t t = esp_cpu_get_cycle_count();
+        REG_WRITE(GPIO_OUT1_W1TS_REG, pins);
+        while (esp_cpu_get_cycle_count() - t < high) { }
+        REG_WRITE(GPIO_OUT1_W1TC_REG, pins);
+        while (esp_cpu_get_cycle_count() - t < bit) { }
+    }
+    portEXIT_CRITICAL(&lock);
 }
 
 static void led(uint32_t rgb)
 {
     static uint32_t shown = 0xFFFFFFFF;   /* pierwsze wywolanie zawsze wysyla */
-    static uint8_t  grb[3];               /* RMT czyta po powrocie z funkcji */
     if (rgb == shown) {
         return;
     }
-    shown  = rgb;
-    grb[0] = (uint8_t)(rgb >> 8);
-    grb[1] = (uint8_t)(rgb >> 16);
-    grb[2] = (uint8_t)rgb;
+    shown = rgb;
+    uint32_t pins = 0;
     for (size_t i = 0; i < LED_N; i++) {
-        if (s_led[i]) {
-            const rmt_transmit_config_t cfg = { 0 };
-            rmt_transmit(s_led[i], s_enc[i], grb, sizeof grb, &cfg);
-        }
+        pins |= 1u << (LED_PINS[i] - 32);
     }
+    uint32_t grb = (rgb & 0x00FF00) << 8 | (rgb & 0xFF0000) >> 8 | (rgb & 0xFF);
+    led_send(grb, pins, esp_rom_get_cpu_ticks_per_us());
 }
 
 /* ---- reset ---- */

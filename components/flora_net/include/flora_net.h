@@ -1,6 +1,6 @@
 /**
  * @file flora_net.h
- * @brief WiFi + MQTT z lancuchem prob: NVS -> poprzednia siec -> serwer z firmware -> broker na Macu.
+ * @brief WiFi + MQTT z lancuchem prob: siec i serwer z NVS -> serwer domyslny -> poprzednia siec.
  */
 #pragma once
 
@@ -30,7 +30,8 @@ typedef struct {
 } flora_net_cfg_t;
 
 /**
- * Laczy z WiFi i brokerem. Blokuje do ~30 s na probe. Przy bledzie
+ * Laczy z WiFi i brokerem. Bez WiFi w NVS wraca od razu (ESP_ERR_NOT_FOUND),
+ * a siec mozna podac przez flora_net_join. Blokuje do ~50 s na probe. Przy bledzie
  * ostatnia sprawdzona siec jest ponawiana w tle, wiec polaczenie moze dojsc
  * pozniej - brak sieci nie powinien blokowac reszty programu.
  */
@@ -38,7 +39,7 @@ esp_err_t flora_net_connect(const flora_net_cfg_t *cfg);
 
 typedef struct {
     bool ready;         /**< start sieci zakonczony, mozna skanowac i zmieniac siec */
-    bool configured;    /**< WiFi ktos ustawil (jest w NVS), a nie tylko domyslne */
+    bool configured;    /**< WiFi jest w NVS */
     bool wifi;
     bool server;
     uint32_t id;        /**< zmienia sie przy kazdym starcie i zmianie sieci */

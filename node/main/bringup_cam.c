@@ -166,17 +166,12 @@ static void on_wifi_state(const flora_wifi_info_t *info, void *ctx)
 
 static esp_err_t wifi_up(void)
 {
-    char ssid[33], pass[65];
+    char ssid[33] = "", pass[65] = "";
     flora_store_t store = NULL;
 
-    strncpy(ssid, FLORA_WIFI_SSID_DEFAULT, sizeof(ssid) - 1); ssid[sizeof(ssid) - 1] = 0;
-    strncpy(pass, FLORA_WIFI_PASS_DEFAULT, sizeof(pass) - 1); pass[sizeof(pass) - 1] = 0;
-
     if (flora_store_open(FLORA_NVS_NS_NET, &store) == ESP_OK) {
-        flora_store_get_str(store, FLORA_NVS_WIFI_SSID, ssid, sizeof(ssid),
-                            FLORA_WIFI_SSID_DEFAULT);
-        flora_store_get_str(store, FLORA_NVS_WIFI_PASS, pass, sizeof(pass),
-                            FLORA_WIFI_PASS_DEFAULT);
+        flora_store_get_str(store, FLORA_NVS_WIFI_SSID, ssid, sizeof(ssid), "");
+        flora_store_get_str(store, FLORA_NVS_WIFI_PASS, pass, sizeof(pass), "");
         flora_store_close(store);
     }
     ESP_LOGI(TAG, "  siec \"%s\"", ssid);

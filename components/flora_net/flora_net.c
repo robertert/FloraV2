@@ -5,9 +5,8 @@
  * Wspolne dla bryly i glowicy - roznia sie identyfikatorem klienta i tematem
  * statusu (flora_net_cfg_t).
  *
- * Dane dostepowe czytane z NVS, a stale z flora_board.h sluza jako domyslne -
- * ten sam wzorzec co kalibracja gleby. Po pierwszym zapisaniu do NVS zmiana
- * sieci nie wymaga juz rekompilacji.
+ * WiFi jest tylko w NVS. Robot, ktory go nie ma, podnosi samo radio i czeka
+ * na konfiguracje (flora_net_join). Adres serwera z flora_board.h jest domyslny.
  */
 #include <inttypes.h>
 #include <stdio.h>
@@ -17,6 +16,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "sdkconfig.h"
 
 #include "flora_net.h"
 #include "flora_board.h"
@@ -35,7 +35,7 @@ static void (*s_on_mqtt)(bool connected);
 #define JOIN_MS 25000
 
 static volatile bool s_ready;        /**< lancuch prob przy starcie zakonczony */
-static volatile bool s_configured;   /**< WiFi ustawione przez czlowieka, nie domyslne */
+static volatile bool s_configured;   /**< WiFi jest w NVS */
 static volatile bool s_joined;       /**< nowa siec czeka na potwierdzenie brokerem */
 static char s_ssid[33], s_pass[65];  /**< siec biezaca, do powrotu po nieudanej zmianie */
 
@@ -265,87 +265,80 @@ static esp_err_t connect_chain(const flora_net_cfg_t *cfg)
     s_on_mqtt = cfg ? cfg->on_mqtt : NULL;
 
     /* --- dane dostepowe --- */
-    char ssid[33], pass[65], uri[96], muser[33], mpass[65];
+    char ssid[33] = "", pass[65] = "", uri[96] = FLORA_MQTT_URI_DEFAULT, muser[33], mpass[65];
     char pssid[33] = "", ppass[65] = "";   /* ostatnia siec z NVS, ktora zadzialala */
     flora_store_t store = NULL;
-
-    strncpy(ssid,  FLORA_WIFI_SSID_DEFAULT, sizeof(ssid) - 1);  ssid[sizeof(ssid) - 1] = 0;
-    strncpy(pass,  FLORA_WIFI_PASS_DEFAULT, sizeof(pass) - 1);  pass[sizeof(pass) - 1] = 0;
-    strncpy(uri,   FLORA_MQTT_URI_DEFAULT,  sizeof(uri) - 1);   uri[sizeof(uri) - 1]  = 0;
     flora_id_login(muser, sizeof muser, mpass, sizeof mpass);
 
     if (flora_store_open(FLORA_NVS_NS_NET, &store) == ESP_OK) {
         flora_store_get_str(store, FLORA_NVS_WIFI_SSID, ssid, sizeof(ssid), "");
-        s_configured = ssid[0] != 0;
-        if (!s_configured) {
-            strcpy(ssid, FLORA_WIFI_SSID_DEFAULT);
-        }
-        flora_store_get_str(store, FLORA_NVS_WIFI_PASS, pass, sizeof(pass),
-                            FLORA_WIFI_PASS_DEFAULT);
+        flora_store_get_str(store, FLORA_NVS_WIFI_PASS, pass, sizeof(pass), "");
         flora_store_get_str(store, FLORA_NVS_MQTT_URI, uri, sizeof(uri),
                             FLORA_MQTT_URI_DEFAULT);
         flora_store_get_str(store, FLORA_NVS_WIFI_PREV_SSID, pssid, sizeof(pssid), "");
         flora_store_get_str(store, FLORA_NVS_WIFI_PREV_PASS, ppass, sizeof(ppass), "");
         flora_store_close(store);
     }
+    s_configured = ssid[0] != 0;
 
     s_rep.id = esp_random();
     json_copy(s_rep.want, sizeof s_rep.want, ssid);
 
-    if (strcmp(ssid, "ZMIEN_MNIE") == 0) {
-        ESP_LOGW(TAG, "  SSID to nadal wartosc zastepcza - uzupelnij");
-        ESP_LOGW(TAG, "  flora_board.h albo zapisz do NVS pod \"%s\"", FLORA_NVS_WIFI_SSID);
-        return ESP_ERR_INVALID_STATE;
-    }
     if (mpass[0] == 0) {
-        ESP_LOGW(TAG, "  brak hasla brokera - serwer odmowi, zostanie broker lokalny");
-        ESP_LOGW(TAG, "  ustaw je raz: config/mqtt_pass (z lokalnego panelu)");
+        ESP_LOGW(TAG, "  brak hasla brokera - serwer odmowi (config/mqtt_pass)");
     }
 
     /* Kolejnosc prob. Ustawienia z NVS mozna zmienic zdalnie, wiec literowka
-     * w adresie albo hasle nie moze odciac robota na dobre - naprawa bylaby
-     * tylko kablem. Kazda kolejna proba to bezpieczniejszy wariant:
-     *   1. NVS                    to, co ustawiono zdalnie
-     *   2. poprzednia siec        ostatnia z NVS, ktora doprowadzila do brokera:
-     *                             po zlym hasle robot wraca do domu, a nie na
-     *                             hotspot, ktory akurat moze byc wylaczony
-     *   3. serwer z firmware      wkompilowane WiFi i adres, login z produkcji
-     *   4. broker na Macu         bez hasel - w domu bez internetu i przy
-     *                             zgubionym hasle; stad da sie robota naprawic
+     * w adresie albo hasle nie moze odciac robota na dobre:
+     *   1. NVS               to, co ustawiono
+     *   2. serwer domyslny   ta sama siec, ale adres z firmware i login
+     *                        z produkcji - gdy zly jest adres albo login
+     *   3. poprzednia siec   ostatnia, ktora doprowadzila do brokera: po zlym
+     *                        hasle WiFi robot wraca do niej
+     *   4. serwer domyslny przez poprzednia siec
+     *   5. broker na Macu    tylko z CONFIG_FLORA_DEV_BROKER
      * NVS zostaje nietkniete: po chwilowej awarii serwera nastepny restart
-     * znow zacznie od ustawien zapisanych. Identyczne proby sa pomijane,
-     * tak samo jak te, ktore roznia sie wylacznie brokerem, gdy poprzednia
-     * padla juz na WiFi - do brokera i tak by nie doszlo. */
+     * znow zacznie od ustawien zapisanych. Proby bez nazwy sieci, identyczne
+     * z wczesniejsza i przez siec, ktora juz nie wstala, sa pomijane. */
     const flora_id_t *id = flora_id();
+    const char *dpass = id->factory ? id->pass : mpass;
     const net_attempt_t attempts[] = {
-        { "nvs",     "z NVS",            ssid, pass, uri, muser, mpass },
-        { "prev",    "poprzednia siec",  pssid, ppass, uri, muser, mpass },
-        { "default", "serwer domyslny", FLORA_WIFI_SSID_DEFAULT, FLORA_WIFI_PASS_DEFAULT,
-                             FLORA_MQTT_URI_DEFAULT, id->serial, id->factory ? id->pass : mpass },
-        { "local",   "broker lokalny",  FLORA_WIFI_SSID_DEFAULT, FLORA_WIFI_PASS_DEFAULT,
-                             FLORA_MQTT_URI_LOCAL, "", "" },
+        { "nvs",     "z NVS",           ssid, pass, uri, muser, mpass },
+        { "default", "serwer domyslny", ssid, pass, FLORA_MQTT_URI_DEFAULT, id->serial, dpass },
+        { "prev",    "poprzednia siec", pssid, ppass, uri, muser, mpass },
+        { "default", "poprzednia siec, serwer domyslny",
+                                        pssid, ppass, FLORA_MQTT_URI_DEFAULT, id->serial, dpass },
+#if CONFIG_FLORA_DEV_BROKER
+        { "local",   "broker lokalny",  ssid, pass, FLORA_MQTT_URI_LOCAL, "", "" },
+        { "local",   "poprzednia siec, broker lokalny",
+                                        pssid, ppass, FLORA_MQTT_URI_LOCAL, "", "" },
+#endif
     };
-    const size_t n = sizeof(attempts) / sizeof(attempts[0]);
+    enum { N = sizeof attempts / sizeof attempts[0], PREV = 2 };
+
+    if (!ssid[0] && !pssid[0]) {
+        ESP_LOGW(TAG, "  brak zapisanego WiFi - czekam na konfiguracje");
+        /* Radio do skanu, a klient MQTT po to, zeby przyjely sie subskrypcje
+         * komend; polaczy sie sam, gdy ktos poda siec. */
+        if (start_wifi(&attempts[0]) != ESP_OK || start_mqtt(&attempts[0]) != ESP_OK) {
+            ESP_LOGE(TAG, "  nie udalo sie podniesc sieci");
+        }
+        return ESP_ERR_NOT_FOUND;
+    }
 
     esp_err_t r = ESP_FAIL;
-    const net_attempt_t *prev = NULL;
-    bool wifi_ok = false;
-    for (size_t i = 0; i < n; i++) {
+    const net_attempt_t *last = NULL;
+    bool wifi_ok = false, no_wifi[N] = { 0 };
+    for (size_t i = 0; i < N; i++) {
         const net_attempt_t *a = &attempts[i];
-        if (a->ssid[0] == 0) {
-            continue;                      /* poprzedniej sieci jeszcze nie ma */
+        bool skip = a->ssid[0] == 0;
+        for (size_t k = 0; k < i && !skip; k++) {
+            skip = same_attempt(a, &attempts[k]) || (no_wifi[k] && same_wifi(a, &attempts[k]));
         }
-        if (prev && same_attempt(a, prev)) {
+        if (skip) {
             continue;
         }
-        if (prev && !wifi_ok && same_wifi(a, prev)) {
-            /* Ta sama siec, ktora przed chwila nie wstala. Kolejne 20 s
-             * czekania na ten sam timeout niczego nie sprawdzi. */
-            ESP_LOGW(TAG, "  pomijam \"%s\": ta sama siec \"%s\", a ona wlasnie nie wstala",
-                     a->label, a->ssid);
-            continue;
-        }
-        if (prev) {
+        if (last) {
             ESP_LOGW(TAG, "  nie wyszlo - probuje: %s", a->label);
             flora_mqtt_deinit();   /* ESP_ERR_INVALID_STATE, gdy nie doszlo do MQTT - bez znaczenia */
             flora_wifi_deinit();
@@ -353,8 +346,9 @@ static esp_err_t connect_chain(const flora_net_cfg_t *cfg)
         ESP_LOGI(TAG, "  [%s] siec \"%s\", broker %s%s%s", a->label, a->ssid, a->uri,
                  a->user[0] ? " jako " : "", a->user);
         r = try_connect(a, &wifi_ok);
+        no_wifi[i] = !wifi_ok;
         if (r == ESP_OK) {
-            if (i == 0) {
+            if (a->ssid == ssid) {
                 remember_wifi(ssid, pass, pssid, ppass);
             }
             return ESP_OK;
@@ -362,18 +356,14 @@ static esp_err_t connect_chain(const flora_net_cfg_t *cfg)
         if (i == 0) {
             s_rep.fail = wifi_ok ? "broker" : wifi_fail();
         }
-        prev = a;
+        last = a;
     }
 
     /* Nic nie wstalo (np. po zaniku pradu router startuje dluzej niz robot).
-     * W tle ponawiamy siec, ktora juz kiedys dzialala, a nie ostatnia z listy:
-     * inaczej robot czekalby na hotspot, stojac obok dzialajacego domowego
-     * WiFi. Bez hasla brokera zostaje broker lokalny - serwer i tak odmowi. */
-    const net_attempt_t *bg = &attempts[n - 1];
-    if (mpass[0]) {
-        bg = (pssid[0] && !same_wifi(&attempts[0], &attempts[1])) ? &attempts[1] : &attempts[0];
-    }
-    if (bg != prev || !wifi_ok) {
+     * W tle ponawiamy siec, ktora juz kiedys dzialala. */
+    const net_attempt_t *bg = pssid[0] && !same_wifi(&attempts[0], &attempts[PREV])
+                              ? &attempts[PREV] : &attempts[0];
+    if (bg != last || !wifi_ok) {
         /* Klient MQTT rusza od razu, bez czekania na WiFi: ponawia sam, a bez
          * niego nie przyjelyby sie subskrypcje komend i robot zostalby gluchy
          * az do restartu. */
@@ -384,7 +374,7 @@ static esp_err_t connect_chain(const flora_net_cfg_t *cfg)
             return ESP_FAIL;
         }
     }
-    ESP_LOGE(TAG, "  brak polaczenia - w tle ponawiam: %s, siec \"%s\"", bg->label, bg->ssid);
+    ESP_LOGE(TAG, "  brak polaczenia - w tle ponawiam: siec \"%s\"", bg->ssid);
     return r;
 }
 

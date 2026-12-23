@@ -1,0 +1,11 @@
+menu "Flora: siec"
+
+    config FLORA_DEV_BROKER
+        bool "Zapasowy broker na komputerze dewelopera, bez hasla"
+        default n
+        help
+            Gdy serwer nie odpowiada, robot probuje FLORA_MQTT_URI_LOCAL
+            z flora_board.h. Tylko do prac nad robotem: ktokolwiek w tej samej
+            sieci poda sie za ten komputer, moze robotem sterowac.
+
+endmenu

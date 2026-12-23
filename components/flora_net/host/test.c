@@ -245,19 +245,31 @@ static void test_no_internet(void)
 }
 static void test_default(void)
 {
-    reset();                                        /* swiezy NVS, tylko hotspot */
-    air(0, "hotspot", "hotspot-haslo", true, false);
-    CHECK(boot() == ESP_OK && rep("nvs", "none", "hotspot"));
-    memset(s_nvs, 0, sizeof s_nvs);                 /* bez hasla brokera: Mac */
-    s_air[0].mac = true;
-    CHECK(boot() == ESP_OK && rep("local", "broker", "hotspot"));
-    /* Hotspot jako zapas nie moze zostac "sprawdzona siecia" zamiast domu. */
+    /* Zly adres serwera ustawiony zdalnie: ta sama siec, adres z firmware. */
     reset();
-    air(0, "hotspot", "hotspot-haslo", true, false);
-    put("wifi_ssid", "dom"); put("wifi_pass", "domowe-haslo");
-    put("wifi_prev_ssid", "dom"); put("wifi_prev_pass", "domowe-haslo");
-    CHECK(boot() == ESP_OK && rep("default", "no_ap", "hotspot"));
+    air(0, "dom", "domowe-haslo", true, false);
+    put("wifi_ssid", "dom"); put("wifi_pass", "domowe-haslo"); put("mqtt_uri", "mqtts://literowka");
+    CHECK(boot() == ESP_OK && rep("default", "broker", "dom"));
     CHECK(strcmp(get("wifi_prev_ssid"), "dom") == 0);
+    /* Zly adres i zle WiFi naraz: poprzednia siec i adres z firmware. */
+    put("wifi_ssid", "nowa"); put("wifi_pass", "literowka");
+    CHECK(boot() == ESP_OK && rep("default", "no_ap", "dom"));
+    CHECK(strcmp(get("wifi_prev_ssid"), "dom") == 0);
+    /* Zly adres, a nowa siec bez internetu. */
+    air(1, "nowa", "literowka", false, false);
+    CHECK(boot() == ESP_OK && rep("default", "broker", "dom"));
+}
+static void test_dev_broker(void)
+{
+    /* Broker na Macu tylko w buildzie deweloperskim. */
+    reset();
+    air(0, "dom", "domowe-haslo", false, true);
+    put("wifi_ssid", "dom"); put("wifi_pass", "domowe-haslo");
+#if CONFIG_FLORA_DEV_BROKER
+    CHECK(boot() == ESP_OK && rep("local", "broker", "dom"));
+#else
+    CHECK(boot() != ESP_OK && s_mqtt_up && strcmp(s_mcfg.uri, "mqtts://serwer") == 0);
+#endif
 }
 static void test_background(void)
 {
@@ -277,19 +289,15 @@ static void test_background(void)
     put("wifi_prev_ssid", "dom"); put("wifi_prev_pass", "domowe-haslo");
     CHECK(boot() != ESP_OK && s_mqtt_up && strcmp(s_wcfg.ssid, "dom") == 0);
 
-    /* Serwer lezy, hotspot jest: w tle dalej dom z serwerem, nie Mac. */
+    /* Serwer lezy: w tle dom z serwerem. */
     reset();
     air(0, "dom", "domowe-haslo", true, false);
-    air(1, "hotspot", "hotspot-haslo", true, false);
     s_server_down = true;
     put("wifi_ssid", "dom"); put("wifi_pass", "domowe-haslo");
     CHECK(boot() != ESP_OK && s_mqtt_up && strcmp(s_wcfg.ssid, "dom") == 0);
     CHECK(strcmp(s_mcfg.uri, "mqtts://serwer") == 0);
-
-    /* Bez hasla brokera zostaje broker lokalny. */
-    reset();
-    memset(s_nvs, 0, sizeof s_nvs);
-    CHECK(boot() != ESP_OK && s_mqtt_up && strcmp(s_mcfg.uri, "mqtt://mac") == 0);
+    s_server_down = false;
+    CHECK(broker_ok());
 }
 static void test_escape(void)
 {
@@ -326,7 +334,7 @@ static void test_join(void)
     const char *fail;
     flora_net_info_t n;
     reset();                                        /* nowy robot: nic nie ustawione */
-    CHECK(boot() != ESP_OK);
+    CHECK(boot() == ESP_ERR_NOT_FOUND && s_wifi_up && s_mqtt_up && s_wcfg.ssid[0] == 0);
     char ssid[33], pass[65];
     CHECK(!flora_net_saved(ssid, pass));
     flora_net_get_info(&n);
@@ -337,6 +345,7 @@ static void test_join(void)
     CHECK(flora_net_join("dom", "literowka", &fail) != ESP_OK && strcmp(fail, "auth") == 0);
     CHECK(flora_net_join("nie-ma", "domowe-haslo", &fail) != ESP_OK && strcmp(fail, "no_ap") == 0);
     CHECK(get("wifi_ssid")[0] == 0);                /* zlej sieci nie zapisujemy */
+    CHECK(s_wcfg.ssid[0] == 0);                     /* i nie probujemy jej w kolko */
 
     CHECK(flora_net_join("dom", "domowe-haslo", &fail) == ESP_OK);
     CHECK(strcmp(get("wifi_ssid"), "dom") == 0 && get("wifi_prev_ssid")[0] == 0);
@@ -434,15 +443,14 @@ static void test_id(void)
     flora_id_init();
     CHECK(boot() == ESP_OK && rep("nvs", "none", "dom"));
 
-    /* Literowka w tym hasle: robot wraca na haslo z produkcji przez siec zapasowa. */
-    air(1, "hotspot", "hotspot-haslo", true, false);
+    /* Literowka w tym hasle: robot wraca na haslo z produkcji w tej samej sieci. */
     put("mqtt_pass", "literowka"); s_want_pass = s_fpass;
-    CHECK(boot() == ESP_OK && rep("default", "broker", "hotspot"));
+    CHECK(boot() == ESP_OK && rep("default", "broker", "dom"));
 }
 
 int main(void)
 {
-    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan(); test_join(); test_forget(); test_pages(); test_id();
+    test_change(); test_no_internet(); test_default(); test_dev_broker(); test_background(); test_escape(); test_scan(); test_join(); test_forget(); test_pages(); test_id();
     printf("WYNIK: %s\n", s_bad ? "BLEDY" : "OK");
     return s_bad != 0;
 }
