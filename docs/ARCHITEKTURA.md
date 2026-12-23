@@ -210,7 +210,7 @@ dnia, robot jest przez to lżejszy o 2-3 kg).
 | enkodery L (A/B), R (A/B) | 17/18, 15/16 | |
 | UART do głowicy | TX 11, RX 12 | |
 
-**Piny wyłączone z użycia** (zapisane w nagłówku): strapping (0, 3, 45, 46),
+**Piny wyłączone z użycia** (zapisane w nagłówku): strapping (0, 3, 45, 46; na 0 tylko odczyt przycisku BOOT),
 USB (19, 20), PSRAM (35-37), konsola UART0 (43, 44), dioda RGB (38, 48).
 
 **Zasilanie:**
@@ -1381,6 +1381,13 @@ serwera wyłącza się i zwalnia RAM. Szyfrowanie to protocomm Security 2, kodem
 `pop` z partycji `fctry` albo `config/ble_pass`; bez kodu Bluetooth nie działa.
 Nowa sieć jest sprawdzana bez restartu i zapisywana dopiero, gdy robot się z nią
 połączy. Protokół: `hub/main/hub_ble.h`, klient na komputer: `tools/ble/flora_ble.py`.
+
+**Przycisk BOOT** (`hub_button`), trzymany podczas pracy: 3-10 s włącza Bluetooth
+na 10 min, 10-30 s robi reset (kasuje WiFi, przestrzeń `auto`, mapę palików, pozę,
+współrzędne i bufor telemetrii; zostają kalibracje, login do serwera i `fctry`).
+Działa po puszczeniu, a kasowanie odbywa się na początku następnego startu.
+Dioda RGB: niebieska od 3 s, czerwona od 10 s, miga na niebiesko przy
+włączonym Bluetooth.
 
 ### 11.2 MQTT
 

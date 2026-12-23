@@ -4,7 +4,8 @@
  *
  * Glowica nie ma Bluetooth, wiec bez tego po zmianie WiFi zostalaby w starej
  * sieci. Wysylka po podniesieniu lacza i po zmianie sieci, dopiero gdy bryla ma
- * przez te siec serwer. Glowica zmienia siec tylko, gdy ma inna (head_net.h).
+ * przez te siec serwer. Bryla bez ustawionego WiFi (nowa albo po resecie)
+ * kaze glowicy zapomniec jej siec. Glowica zmienia siec tylko, gdy ma inna (head_net.h).
  */
 #pragma once
 

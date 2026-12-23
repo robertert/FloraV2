@@ -336,7 +336,8 @@ typedef struct __attribute__((packed)) {
  *
  * Bryla wysyla ja po kazdym podniesieniu lacza i po zmianie sieci, zawsze
  * dopiero, gdy sama ma przez nia serwer. Napisy dopelnione zerami; pelne
- * 32 i 64 znaki sa BEZ zera na koncu. Nowy typ, a nie zmiana ukladu, wiec
+ * 32 i 64 znaki sa BEZ zera na koncu. Pusty ssid = bryla nie ma ustawionego
+ * WiFi (np. po resecie), glowica tez ma swoje zapomniec. Nowy typ, a nie zmiana ukladu, wiec
  * bez podbijania FLORA_MSGS_VERSION: starsza glowica go odrzuca i dziala dalej.
  */
 typedef struct __attribute__((packed)) {

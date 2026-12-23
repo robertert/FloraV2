@@ -246,6 +246,11 @@ static void go_to_sleep(uint32_t seconds, flora_energy_mode_t mode)
     /* Piny kluczy, pompki i PWM maja rezystory do masy na plytce, wiec we
      * snie (piny w stanie wysokiej impedancji) wszystko zostaje wylaczone. */
     esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
+    /* BOOT budzi: krotkie wcisniecie, potem przytrzymanie jak zwykle. Zwarty
+     * przycisk budzilby od razu i w kolko, wiec tylko gdy jest puszczony. */
+    if (gpio_get_level(FLORA_PIN_BOOT)) {
+        esp_sleep_enable_ext0_wakeup(FLORA_PIN_BOOT, 0);
+    }
     esp_deep_sleep_start();
 }
 

@@ -19,6 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_system.h"
 
 #include "head_net.h"
 #include "head_remote.h"
@@ -105,6 +106,11 @@ static void apply_task(void *arg)
         memcpy(pass, m.pass, sizeof m.pass);
         bool same = flora_net_saved(cur_ssid, cur_pass) &&
                     strcmp(ssid, cur_ssid) == 0 && strcmp(pass, cur_pass) == 0;
+        if (!ssid[0] && flora_net_forget()) {
+            ESP_LOGW(TAG, "bryla nie ma WiFi - zapominam swoje i restart");
+            vTaskDelay(pdMS_TO_TICKS(500));
+            esp_restart();
+        }
         if (ssid[0] && !same && memcmp(&m, &failed, sizeof m) != 0) {
             ESP_LOGW(TAG, "bryla podala siec \"%s\" - przechodze", ssid);
             const char *fail;

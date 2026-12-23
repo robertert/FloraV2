@@ -29,20 +29,22 @@ void hub_headwifi_tick(void)
     flora_net_info_t n;
     flora_net_get_info(&n);
     int64_t now = esp_timer_get_time();
-    if (!n.server || n.id == done_id || now < next_us) {
+    if (!n.ready || (n.configured && !n.server) || n.id == done_id || now < next_us) {
         return;
     }
     next_us = now + RETRY_US;
 
     char ssid[33], pass[65];
-    if (!flora_net_saved(ssid, pass)) {
+    bool saved = flora_net_saved(ssid, pass);
+    /* Bez WiFi: takze NVS ma byc pusty, inaczej to zmiana czekajaca na restart. */
+    if (n.configured ? !saved : ssid[0] != 0) {
         return;
     }
     flora_wifi_msg_t m = { 0 };
     memcpy(m.ssid, ssid, strlen(ssid));
     memcpy(m.pass, pass, strlen(pass));
     if (flora_link_send_reliable(link, FLORA_MSG_WIFI, &m, sizeof m, 100) == ESP_OK) {
-        ESP_LOGI(TAG, "glowica dostala siec \"%s\"", ssid);
+        ESP_LOGI(TAG, "glowica dostala siec \"%s\"%s", ssid, ssid[0] ? "" : " - ma zapomniec swoja");
     } else if (++tries < TRIES_MAX) {
         return;
     } else {

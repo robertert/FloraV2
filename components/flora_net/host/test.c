@@ -362,6 +362,22 @@ static void test_join(void)
     CHECK(!flora_net_saved(ssid, pass));            /* siec zapasowa */
 }
 
+static void test_forget(void)
+{
+    char ssid[33], pass[65];
+    reset();
+    air(0, "dom", "domowe-haslo", true, false);
+    put("wifi_ssid", "dom"); put("wifi_pass", "domowe-haslo");
+    CHECK(boot() == ESP_OK && flora_net_forget());
+    CHECK(!flora_net_saved(ssid, pass) && !ssid[0] && !pass[0]);
+    CHECK(get("wifi_prev_ssid")[0] == 0 && strcmp(get("mqtt_pass"), "tajne") == 0);
+    CHECK(!flora_net_forget());                     /* drugi raz: nic do zrobienia */
+    flora_net_info_t n;
+    boot();
+    flora_net_get_info(&n);
+    CHECK(!n.configured && !n.wifi);
+}
+
 static void test_pages(void)
 {
     char buf[128];
@@ -426,7 +442,7 @@ static void test_id(void)
 
 int main(void)
 {
-    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan(); test_join(); test_pages(); test_id();
+    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan(); test_join(); test_forget(); test_pages(); test_id();
     printf("WYNIK: %s\n", s_bad ? "BLEDY" : "OK");
     return s_bad != 0;
 }

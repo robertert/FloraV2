@@ -407,8 +407,29 @@ void flora_net_get_info(flora_net_info_t *out)
     strcpy(out->ssid, s_rep.ssid);
 }
 
+bool flora_net_forget(void)
+{
+    static const char *const keys[] = {
+        FLORA_NVS_WIFI_SSID, FLORA_NVS_WIFI_PASS, FLORA_NVS_WIFI_PREV_SSID, FLORA_NVS_WIFI_PREV_PASS,
+    };
+    flora_store_t h;
+    bool any = false;
+    if (flora_store_open(FLORA_NVS_NS_NET, &h) == ESP_OK) {
+        for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+            /* erase_key zwraca ESP_OK takze dla brakujacego klucza, a od wyniku
+             * zalezy restart glowicy - stad sprawdzenie tresci. */
+            char v[65];
+            flora_store_get_str(h, keys[i], v, sizeof v, "");
+            any |= v[0] && flora_store_erase_key(h, keys[i]) == ESP_OK;
+        }
+        flora_store_close(h);
+    }
+    return any;
+}
+
 bool flora_net_saved(char ssid[33], char pass[65])
 {
+    ssid[0] = pass[0] = 0;
     flora_store_t h;
     if (!s_ready || flora_store_open(FLORA_NVS_NS_NET, &h) != ESP_OK) {
         return false;

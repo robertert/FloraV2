@@ -336,6 +336,11 @@ static bool has_pop(void)
     return strlen(pop) >= POP_MIN;
 }
 
+bool hub_ble_active(void)
+{
+    return s_running;
+}
+
 esp_err_t hub_ble_cmd(const char *arg)
 {
     if (strcmp(arg, "off") == 0) {

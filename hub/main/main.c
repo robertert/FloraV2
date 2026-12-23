@@ -24,6 +24,7 @@
 #include "hub_auto.h"
 #include "hub_autocfg.h"
 #include "hub_ble.h"
+#include "hub_button.h"
 #include "hub_spool.h"
 #include "hub_diag.h"
 #include "hub_links.h"
@@ -99,6 +100,9 @@ static void bringup_task(void *arg)
     if (hub_ble_start() != ESP_OK) {
         ESP_LOGE(TAG, "konfiguracja przez Bluetooth niedostepna");
     }
+    if (hub_button_start() != ESP_OK) {
+        ESP_LOGE(TAG, "przycisk BOOT niedostepny");
+    }
     if (hub_remote_start() != ESP_OK) {
         ESP_LOGE(TAG, "sterowanie przez MQTT niedostepne");
     }
@@ -114,6 +118,7 @@ void app_main(void)
     /* NVS jako pierwsze: trzymamy w nim kalibracje, a dodatkowo potrzebuja
      * go WiFi (kalibracja PHY) i BLE, gdy dojda. Wywolanie jest idempotentne. */
     ESP_ERROR_CHECK(flora_store_init());
+    hub_button_finish_reset();
     flora_id_init();
     /* Zaraz po NVS: od tej chwili ostrzezenia i bledy czekaja w kolejce na
      * wyslanie przez MQTT, takze te z inicjalizacji sprzetu nizej. */

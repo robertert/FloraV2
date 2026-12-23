@@ -224,11 +224,8 @@ wyciagniete z jednego egzemplarza otwieraloby wszystkie. Kolejnosc:
 2. **Migracja obecnego robota:** najpierw wydanie, ktore zapisuje do NVS
    biezace WiFi, dopiero nastepne usuwa siec wkompilowana. Inaczej robot
    straci siec po aktualizacji. Broker na Macu zostaje tylko w buildzie dev.
-3. **Przycisk BOOT (GPIO0)**, trzymany podczas pracy, nie przy wlaczaniu:
-   3-10 s = konfiguracja przez 10 min, ponad 10 s = reset (najpierw stop
-   napedu i pompki). Reset kasuje WiFi, przestrzen `auto`, mape palikow,
-   poze, wspolrzedne i `spool`; zostaja kalibracje i `fctry`. Kasowac po
-   kluczach: mapa i poza leza w `calib` razem z kalibracjami.
+3. **Przycisk BOOT:** napisane (`hub/main/hub_button.h`), do sprawdzenia na
+   plytce. Dla klienta potrzebny przycisk na zewnatrz obudowy.
 4. **BLE:** w bryle zrobione (`hub/main/hub_ble.h`, ARCHITEKTURA 11.1) i
    sprawdzone na plytce (parowanie, zmiana sieci, ok. 39 kB RAM). Glowica
    dostaje siec od bryly po UART (`FLORA_MSG_WIFI`) - do sprawdzenia na plytce.

@@ -50,10 +50,15 @@ void flora_net_get_info(flora_net_info_t *out);
 /**
  * @brief Biezaca siec, jesli to ta zapisana w NVS.
  *
+ * W obu przypadkach ssid i pass to zawartosc NVS (puste = nic nie ustawiono).
+ *
  * @return false, gdy robot jest w sieci zapasowej albo ustawienia zmieniono,
  *         ale jeszcze nie sprawdzono (czekaja na restart)
  */
 bool flora_net_saved(char ssid[33], char pass[65]);
+
+/** Kasuje zapisane WiFi. Dziala po restarcie. @return false, gdy nie bylo czego */
+bool flora_net_forget(void);
 
 /**
  * @brief Przelacza na inna siec bez restartu. BLOKUJE do ok. 25 s.

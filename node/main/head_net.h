@@ -30,5 +30,6 @@ esp_err_t head_net_start(void);
  * Siec od bryly (FLORA_MSG_WIFI). Nie blokuje: gdy to inna siec niz obecna,
  * osobne zadanie przechodzi na nia po starcie sieci i poza OTA. Nieudana
  * proba wraca do poprzedniej sieci i do restartu nie jest powtarzana.
+ * Pusta siec = skasowac zapisane WiFi.
  */
 void head_net_apply(const flora_wifi_msg_t *m);

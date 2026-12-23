@@ -71,6 +71,7 @@
 #define FLORA_WATER_PRESENT_LEVEL false
 #define FLORA_PIN_DS18B20 GPIO_NUM_41     /**< 1-Wire, + 4,7k do 3,3V */
 #define FLORA_PIN_MAST_SWITCH GPIO_NUM_39 /**< IRF4905 + NPN, klucz 12V masztu */
+#define FLORA_PIN_BOOT GPIO_NUM_0          /**< przycisk BOOT na plytce, tylko odczyt (hub_button.h) */
 #define FLORA_PIN_PUMP GPIO_NUM_40        /**< D4184, pompka perystaltyczna */
 /** Klucz 12 V sterownika MDD10A (osobny modul mocy, D-022): J4 pin 5,
  *  pull-down 10k na PCB. Obslugiwany tylko przy mdd_key_en = 1 (hub_power). */
@@ -303,6 +304,7 @@
 
 /* ---- Diagnostyka ---- */
 #define FLORA_NVS_NS_SYS "sys"
+#define FLORA_NVS_RESET "reset"           /**< reset przyciskiem do dokonczenia przy starcie */
 #define FLORA_NVS_BOOT_COUNT "boot_count" /**< licznik startow, do wykrycia petli restartow */
 
 /* ---- Zasilanie ---- */
