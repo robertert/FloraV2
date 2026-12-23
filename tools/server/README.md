@@ -8,8 +8,8 @@ ktore buduje CI z tagu git; na serwerze leza tylko sekrety i dane.
 |---|---|
 | `https://<domena>/` | Grafana |
 | `https://<domena>/panel/` | panel debugowy (login `panel`) |
-| `https://<domena>/ota/hub/` | firmware dla OTA (tylko login `robot1`) |
-| `mqtts://<domena>:8883` | robot (login `robot1`) |
+| `https://<domena>/ota/hub/` | firmware dla OTA (login robota) |
+| `mqtts://<domena>:8883` | robot (login = numer seryjny) |
 
 ```
 git tag server-v1.2.0 && git push origin server-v1.2.0
@@ -131,10 +131,24 @@ sudo flora-deploy v1.1.0 < /dev/null    # powrot do starszej wersji (bez "server
 grep FLORA_VERSION /opt/flora/tools/server/.env   # co teraz dziala
 ```
 
-## Robot a serwer
+## Nowy robot
 
-Adres serwera i login `robot1` sa wkompilowane w firmware
-(`FLORA_MQTT_URI_DEFAULT` w `components/flora_board/include/flora_board.h`).
+`python tools/factory/new_robot.py` (na Macu) tworzy numer i haslo oraz
+wypisuje gotowe polecenia: konto na serwerze i wgranie partycji kablem.
+Pliki trafiaja do `~/flora-robots/`, poza repo.
+
+```sh
+ssh flora 'sudo /opt/flora/tools/server/robot.sh add fl-k7m3xq' < ~/flora-robots/fl-k7m3xq/haslo
+sudo ./robot.sh remove fl-k7m3xq    # odlacza od razu
+./robot.sh list
+```
+
+Wymaga wersji serwera z tym skryptem i odswiezonego `flora-deploy` (nizej).
+
+## Robot a serwer (`robot1`, bez danych z produkcji)
+
+Adres serwera i zapasowy numer `robot1` sa wkompilowane w firmware
+(`FLORA_MQTT_URI_DEFAULT`, `FLORA_SERIAL_DEFAULT` w `components/flora_board/include/flora_board.h`).
 Haslo NIE jest - robot czyta je z NVS. Wpisuje sie je raz, z lokalnego panelu
 na Macu, gdy robot nie ma jeszcze hasla i laczy sie z brokerem lokalnym:
 
@@ -188,7 +202,7 @@ ssh flora 'sudo install -o root -g root -m 755 /tmp/flora-deploy /usr/local/bin/
 
 | login | uprawnienia |
 |---|---|
-| `robot1` | tylko `flora/robot1/#` |
+| numer seryjny robota (`fl-...`, `robot1`) | tylko `flora/<login>/#` |
 | `telegraf` | tylko odczyt `flora/#` (dwa wejscia: na zywo i zaleglosci z bufora `flora/+/buf/#`, patrz `tools/telemetry/telegraf.conf`) |
 | `panel` | wszystko, lacznie z komendami jazdy i pompki |
 

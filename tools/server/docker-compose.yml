@@ -27,6 +27,8 @@ services:
       - ./data/caddy:/data
       # Firmware dla OTA, zapisywany przez flora-deploy z CI.
       - ./data/ota:/srv/ota:ro
+      # Loginy robotow do /ota/, zapisywane przez robot.sh.
+      - ./robots:/etc/caddy/robots:ro
     environment:
       DOMAIN: ${DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}

@@ -1,4 +1,4 @@
-import { OTA_ACTIVE, netFailText, type AutoSwitch } from "@flora/core";
+import { OTA_ACTIVE, netFailText, robotName, type AutoSwitch } from "@flora/core";
 import { router } from "expo-router";
 import { Alert } from "react-native";
 import { isOnline, logOut, useSession, useSnapshot } from "../../../flora";
@@ -66,7 +66,7 @@ export default function Ustawienia() {
                  .then((y) => { if (y) void boot.run("reboot", "1"); })} /></Row>
       </Group>
       <Group title="Telefon">
-        <Row title={account?.base ?? ""} sub={account ? `${account.user || "bez loginu"}, ${account.url.replace(/^wss?:\/\//, "")}` : ""} last>
+        <Row title={account ? robotName(account.base) : ""} sub={account ? `${account.user || "bez loginu"}, ${account.url.replace(/^wss?:\/\//, "")}` : ""} last>
           <Btn small kind="danger" label="Odłącz" onPress={() => void ask("Odłączyć telefon?",
             "Apka zapomni hasło. Robot będzie działał dalej.", "Odłącz").then((y) => { if (y) void logOut(); })} /></Row>
       </Group>

@@ -11,6 +11,14 @@ import { createRobotStore, ingest, type RobotStore } from "./store";
 
 export interface ConnectOptions { url: string; base: string; user?: string; pass?: string }
 
+/** Numer seryjny ("fl-k7m3xq") albo pelny prefiks tematow ("sim/robot1") -> prefiks. */
+export function robotBase(s: string): string {
+  const t = s.trim().replace(/\/+$/, "");
+  return t.includes("/") ? t : "flora/" + t.toLowerCase();
+}
+/** Prefiks -> to, co widzi czlowiek: sam numer, gdy prefiks jest zwykly. */
+export const robotName = (base: string) => base.replace(/^flora\//, "");
+
 /** Bledy, ktorych ponawianie nic nie da - tylko zasmieca log brokera. */
 const AUTH_ERROR = /not authori[sz]ed|bad user/i;
 

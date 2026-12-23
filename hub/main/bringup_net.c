@@ -18,6 +18,7 @@
 
 #include "bringup_net.h"
 #include "flora_board.h"
+#include "flora_id.h"
 #include "flora_mqtt.h"
 #include "flora_net.h"
 
@@ -55,7 +56,7 @@ void bringup_net_run(void)
     flora_mqtt_publish_fmt("telemetry/heap", 0, false, "%" PRIu32,
                            (uint32_t)esp_get_free_heap_size());
     flora_mqtt_publish_str("telemetry/hello", "jednostka dolna dziala", 0, false);
-    ESP_LOGI(TAG, "    %s/telemetry/*", FLORA_MQTT_BASE_TOPIC);
+    ESP_LOGI(TAG, "    %s/telemetry/*", flora_id()->base);
     ESP_LOGI(TAG, "  podsluchaj: mosquitto_sub -h <broker> -t '%s/#' -v",
-             FLORA_MQTT_BASE_TOPIC);
+             flora_id()->base);
 }

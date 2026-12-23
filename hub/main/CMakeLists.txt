@@ -6,6 +6,6 @@ idf_component_register(SRCS "main.c" "bringup_drive.c" "bringup_hydro.c" "bringu
                                 flora_guard flora_pilot flora_water flora_seek flora_mission flora_energy flora_spool
                                 flora_pump flora_temp flora_soil flora_sonar
                                 flora_link flora_msgs flora_store flora_mqtt flora_wifi flora_pwrsw flora_level
-                                flora_net flora_diag flora_ota
+                                flora_net flora_id flora_diag flora_ota
                                 esp_driver_i2c esp_driver_gpio esp_timer esp_wifi esp_netif esp_app_format
                                 esp_https_ota esp_http_client app_update esp_partition mbedtls)

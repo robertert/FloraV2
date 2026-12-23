@@ -39,6 +39,7 @@
 
 #include "flora_head_board.h"
 #include "flora_i2cmux.h"
+#include "flora_id.h"
 #include "flora_store.h"
 
 static const char *TAG = "glowica";
@@ -183,6 +184,7 @@ void app_main(void)
      * glowica nie musiala kalibrowac sie przy kazdym wybudzeniu - bryla
      * odcina jej zasilanie i nie da sie zagwarantowac bezruchu. */
     ESP_ERROR_CHECK(flora_store_init());
+    flora_id_init();
     /* Zaraz po NVS: od tej chwili logi czekaja w kolejce na wyslanie przez
      * MQTT (takze te z rozruchu czujnikow nizej), a wersja po OTA odlicza
      * czas do potwierdzenia. */

@@ -32,6 +32,7 @@
 #include "hub_telemetry.h"
 #include "flora_board.h"
 #include "flora_ina226.h"
+#include "flora_id.h"
 #include "flora_store.h"
 
 static const char *TAG = "dol";
@@ -98,7 +99,7 @@ static void bringup_task(void *arg)
         ESP_LOGE(TAG, "sterowanie przez MQTT niedostepne");
     }
 
-    ESP_LOGI(TAG, "debug przez MQTT: tematy %s/#", FLORA_MQTT_BASE_TOPIC);
+    ESP_LOGI(TAG, "debug przez MQTT: tematy %s/#", flora_id()->base);
     vTaskDelete(NULL);
 }
 
@@ -109,6 +110,7 @@ void app_main(void)
     /* NVS jako pierwsze: trzymamy w nim kalibracje, a dodatkowo potrzebuja
      * go WiFi (kalibracja PHY) i BLE, gdy dojda. Wywolanie jest idempotentne. */
     ESP_ERROR_CHECK(flora_store_init());
+    flora_id_init();
     /* Zaraz po NVS: od tej chwili ostrzezenia i bledy czekaja w kolejce na
      * wyslanie przez MQTT, takze te z inicjalizacji sprzetu nizej. */
     if (hub_diag_init() != ESP_OK) {

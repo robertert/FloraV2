@@ -2,7 +2,7 @@
  * @file head_net.c
  * @brief Siec glowicy - patrz head_net.h.
  *
- * Tematy (baza flora/robot1, ten sam login co bryla, inny client_id):
+ * Tematy (baza flora/<numer seryjny>, ten sam login co bryla, inny client_id):
  *   headstatus     "online"/"offline", retain + testament
  *   head/log       logi W i E (i wiecej na zadanie), JSON jak tele/log bryly
  *   head/boot      wersja, powod restartu, licznik startow (retain)

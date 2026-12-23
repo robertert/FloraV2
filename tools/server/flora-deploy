@@ -23,7 +23,7 @@ set -euo pipefail
 DIR="${FLORA_DEPLOY_DIR:-/opt/flora/tools/server}"
 # Tylko te pliki wolno CI nadpisac. Sekrety (.env, passwd, certs, data)
 # nigdy nie przychodza z zewnatrz.
-ALLOWED="docker-compose.yml setup.sh renew-certs.sh"
+ALLOWED="docker-compose.yml setup.sh renew-certs.sh robot.sh"
 
 # ================= OTA: firmware bryly i glowicy =================
 # Plik z CI ladujemy do data/ota/<jednostka> (hub albo head, wg prefiksu
@@ -107,6 +107,7 @@ if [ ! -t 0 ]; then
         install -m 644 "$tmp/docker-compose.yml" "$DIR/docker-compose.yml"
         install -m 755 "$tmp/setup.sh" "$DIR/setup.sh"
         install -m 755 "$tmp/renew-certs.sh" "$DIR/renew-certs.sh"
+        install -m 755 "$tmp/robot.sh" "$DIR/robot.sh"
         echo "zaktualizowano pliki serwera"
     fi
 fi

@@ -11,7 +11,9 @@
 #include "flora_mqtt.h"
 #include "flora_net.h"
 #include "flora_store.h"
+#include "flora_id.h"
 #include "flora_wifi.h"
+#include "nvs.h"
 
 static int s_bad;
 #define CHECK(c) do { if (!(c)) { printf("FAIL  %s:%d  %s\n", __func__, __LINE__, #c); s_bad++; } } while (0)
@@ -50,6 +52,30 @@ esp_err_t flora_store_set_str(flora_store_t h, const char *k, const char *v)
     put(k, v);
     return ESP_OK;
 }
+esp_err_t flora_store_erase_key(flora_store_t h, const char *k)
+{
+    (void)h;
+    int i = slot(k);
+    if (s_nvs[i].k[0]) { snprintf(s_nvs[i].k, sizeof s_nvs[i].k, "(skasowany %d)", i); }
+    return ESP_OK;
+}
+
+/* ---- partycja z produkcji (flora_id.c); NULL = nie ma jej ---- */
+static const char *s_serial, *s_fpass;
+esp_err_t nvs_flash_init_partition(const char *p)
+{ CHECK(strcmp(p, "fctry") == 0); return s_serial ? ESP_OK : ESP_ERR_NOT_FOUND; }
+esp_err_t nvs_open_from_partition(const char *p, const char *ns, int m, nvs_handle_t *h)
+{ (void)p; (void)m; CHECK(strcmp(ns, "id") == 0); *h = 1; return ESP_OK; }
+esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *out, size_t *len)
+{
+    (void)h;
+    const char *v = strcmp(k, "serial") == 0 ? s_serial : strcmp(k, "pass") == 0 ? s_fpass : NULL;
+    if (!v) { return ESP_ERR_NOT_FOUND; }
+    if (strlen(v) >= *len) { return ESP_FAIL; }
+    strcpy(out, v);
+    return ESP_OK;
+}
+
 uint32_t esp_random(void) { return 0xabcd; }
 
 /* ---- WiFi: sieci w zasiegu ---- */
@@ -85,7 +111,8 @@ const char *flora_wifi_reason_str(uint8_t r) { (void)r; return ""; }
 /* ---- MQTT ---- */
 static bool s_mqtt_up, s_server_down;
 static flora_mqtt_cfg_t s_mcfg;
-static char s_uri[96], s_mpass[65];
+static char s_uri[96], s_mpass[65], s_user[33], s_base[40], s_client[48];
+static const char *s_want_user = "robot1", *s_want_pass = "tajne";   /* konto na serwerze */
 static char s_net[256];       /* ostatni raport */
 
 static bool broker_ok(void)
@@ -93,7 +120,8 @@ static bool broker_ok(void)
     if (!s_mqtt_up || s_cur < 0) { return false; }
     if (strcmp(s_mcfg.uri, "mqtt://mac") == 0) { return s_air[s_cur].mac; }
     return strcmp(s_mcfg.uri, "mqtts://serwer") == 0 && s_air[s_cur].internet && !s_server_down &&
-           s_mcfg.password && strcmp(s_mcfg.password, "tajne") == 0;
+           s_mcfg.password && strcmp(s_user, s_want_user) == 0 &&
+           strcmp(s_mcfg.password, s_want_pass) == 0;
 }
 esp_err_t flora_mqtt_init(const flora_mqtt_cfg_t *cfg)
 {
@@ -106,6 +134,9 @@ esp_err_t flora_mqtt_init(const flora_mqtt_cfg_t *cfg)
         snprintf(s_mpass, sizeof s_mpass, "%s", cfg->password);
         s_mcfg.password = s_mpass;
     }
+    snprintf(s_user, sizeof s_user, "%s", cfg->username ? cfg->username : "");
+    snprintf(s_base, sizeof s_base, "%s", cfg->base_topic);
+    snprintf(s_client, sizeof s_client, "%s", cfg->client_id);
     if (broker_ok()) { s_mcfg.on_state(true, NULL); }
     return ESP_OK;
 }
@@ -279,9 +310,48 @@ static void test_scan(void)
     CHECK(flora_net_scan() == ESP_OK && strcmp(s_scan, "{\"err\":\"blad\"}") == 0);
 }
 
+/** Ostatni test: flora_id pamieta numer do konca programu, jak na plytce. */
+static void test_id(void)
+{
+    reset();
+    air(0, "dom", "domowe-haslo", true, false);
+    put("wifi_ssid", "dom"); put("wifi_pass", "domowe-haslo");
+    flora_id_init();                                /* plytka bez partycji: jak dotad */
+    CHECK(!flora_id()->factory && boot() == ESP_OK);
+    CHECK(strcmp(s_base, "flora/robot1") == 0 && strcmp(s_client, "flora-hub-robot1") == 0);
+
+    /* Uszkodzone dane nie zmieniaja numeru. */
+    s_serial = "fl/zly#"; s_fpass = "0123456789abcdef";
+    flora_id_init();
+    s_serial = "fl-abc234"; s_fpass = "krotkie";
+    flora_id_init();
+    s_fpass = NULL;
+    flora_id_init();
+    CHECK(!flora_id()->factory && strcmp(flora_id()->serial, "robot1") == 0);
+    CHECK(strcmp(get("mqtt_pass"), "tajne") == 0);
+
+    /* Nowy numer: stary login z NVS nie moze przeslonic hasla z produkcji. */
+    s_fpass = "0123456789abcdef";
+    put("mqtt_user", "robot1");
+    flora_id_init();
+    s_want_user = "fl-abc234"; s_want_pass = s_fpass;
+    CHECK(flora_id()->factory && boot() == ESP_OK && rep("nvs", "none", "dom"));
+    CHECK(strcmp(s_base, "flora/fl-abc234") == 0 && strcmp(s_client, "flora-hub-fl-abc234") == 0);
+
+    /* Haslo zmienione zdalnie przezywa restart. */
+    put("mqtt_pass", "nowe-haslo-serwera"); s_want_pass = "nowe-haslo-serwera";
+    flora_id_init();
+    CHECK(boot() == ESP_OK && rep("nvs", "none", "dom"));
+
+    /* Literowka w tym hasle: robot wraca na haslo z produkcji przez siec zapasowa. */
+    air(1, "hotspot", "hotspot-haslo", true, false);
+    put("mqtt_pass", "literowka"); s_want_pass = s_fpass;
+    CHECK(boot() == ESP_OK && rep("default", "broker", "hotspot"));
+}
+
 int main(void)
 {
-    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan();
+    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan(); test_id();
     printf("WYNIK: %s\n", s_bad ? "BLEDY" : "OK");
     return s_bad != 0;
 }

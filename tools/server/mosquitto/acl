@@ -1,10 +1,5 @@
 # Uprawnienia do tematow. Wszystko, czego tu nie ma, jest zabronione.
 
-# Robot: tylko wlasne tematy. Wyciek hasla robota nie daje dostepu
-# do innych robotow ani do ich komend.
-user robot1
-topic readwrite flora/robot1/#
-
 # Telegraf tylko czyta - nie moze wysylac komend.
 user telegraf
 topic read flora/#
@@ -12,3 +7,8 @@ topic read flora/#
 # Panel debugowy: pelny dostep, w tym komendy jazdy i pompki.
 user panel
 topic readwrite flora/#
+
+# Robot: login = numer seryjny (%u) i tylko wlasne tematy. Wyciek hasla jednego
+# robota nie daje dostepu do innych. "pattern" obowiazuje wszystkie konta,
+# dlatego stoi na koncu, poza sekcjami "user".
+pattern readwrite flora/%u/#

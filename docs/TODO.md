@@ -219,23 +219,21 @@ Klient podaje tylko swoje WiFi. Adres serwera jest w kodzie, a login i haslo
 sa osobne dla kazdego robota i wgrane na produkcji: jedno wspolne haslo
 wyciagniete z jednego egzemplarza otwieraloby wszystkie. Kolejnosc:
 
-1. **Numer seryjny zamiast `robot1`** w temacie, loginie i `client_id`
-   (firmware, `ui/packages/core`, ACL, OTA, Telegraf).
-2. **Partycja NVS `factory`** (numer, hasla, kod parowania) i skrypt
-   produkcyjny z naklejka QR. Wymaga jednego flashowania kablem.
-3. **Migracja obecnego robota:** najpierw wydanie, ktore zapisuje do NVS
+1. ZROBIONE: numer seryjny i osobne haslo w partycji `fctry`
+   (ARCHITEKTURA 11.1). Zostala naklejka z kodem QR (numer i `pop`).
+2. **Migracja obecnego robota:** najpierw wydanie, ktore zapisuje do NVS
    biezace WiFi, dopiero nastepne usuwa siec wkompilowana. Inaczej robot
    straci siec po aktualizacji. Broker na Macu zostaje tylko w buildzie dev.
-4. **Przycisk BOOT (GPIO0)**, trzymany podczas pracy, nie przy wlaczaniu:
+3. **Przycisk BOOT (GPIO0)**, trzymany podczas pracy, nie przy wlaczaniu:
    3-10 s = konfiguracja przez 10 min, ponad 10 s = reset (najpierw stop
    napedu i pompki). Reset kasuje WiFi, przestrzen `auto`, mape palikow,
-   poze, wspolrzedne i `spool`; zostaja kalibracje i `factory`. Kasowac po
+   poze, wspolrzedne i `spool`; zostaja kalibracje i `fctry`. Kasowac po
    kluczach: mapa i poza leza w `calib` razem z kalibracjami.
-5. **BLE** (`espressif/network_provisioning`), wlaczone bez WiFi, po 2 min
+4. **BLE** (`espressif/network_provisioning`), wlaczone bez WiFi, po 2 min
    bez polaczenia albo z przycisku. Najpierw sprawdzic RAM razem z TLS
    i biblioteke dla React Native. Glowica dostaje WiFi od bryly po UART
    (nowa wiadomosc `FLORA_MSG_NET_CFG`).
-6. **Apka:** skan naklejki, wybor sieci, przejscie na MQTT.
+5. **Apka:** skan naklejki, wybor sieci, przejscie na MQTT.
 
 Przed odsprzedaza robota trzeba zmienic haslo na serwerze, bo poprzedni
 wlasciciel ma je w telefonie.

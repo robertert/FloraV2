@@ -66,10 +66,10 @@ wiec zerwane WiFi nie zostawi jadacego robota.
 1. ustawienia z NVS (zmieniane zdalnie, patrz nizej),
 2. poprzednia siec WiFi, ktora dzialala (po zmianie na zle dane),
 3. serwer wkompilowany w firmware (`FLORA_MQTT_URI_DEFAULT` w `flora_board.h`,
-   TLS, login `robot1`, haslo z NVS - w kodzie go nie ma),
+   TLS; login i haslo robota z partycji `fctry` albo NVS, w kodzie ich nie ma),
 4. broker na Macu po nazwie mDNS (`Roberts-MacBook-Pro.local`), bez hasel.
 
-Haslo brokera trzeba wpisac raz (`cmd/config/mqtt_pass`, z lokalnego panelu,
+Robot bez partycji `fctry` (`robot1`): haslo brokera trzeba wpisac raz (`cmd/config/mqtt_pass`, z lokalnego panelu,
 gdy robot jest na brokerze Maca). Przezywa zwykle flashowanie, znika dopiero
 po `erase-flash`.
 

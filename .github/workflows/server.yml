@@ -89,5 +89,5 @@ jobs:
         run: |
           VERSION="${TAG#server-}"
           # Pliki serwera ida na wejscie flora-deploy; wersja jako jedyny argument.
-          tar -czf - -C tools/server docker-compose.yml setup.sh renew-certs.sh \
+          tar -czf - -C tools/server docker-compose.yml setup.sh renew-certs.sh robot.sh \
             | ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes "deploy@$HOST" "$VERSION"

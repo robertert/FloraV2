@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
-  gestureView, changeWifi, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+  gestureView, changeWifi, robotBase, robotName, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
 
 describe("store", () => {
@@ -381,4 +381,10 @@ describe("zmiana WiFi", () => {
     expect(await scanWifi(conn("ok", { err: "ESP_FAIL" }), 50, 50)).toEqual({ ok: false, why: "failed" });
     expect(await scanWifi(conn("ok"), 20, 50)).toEqual({ ok: false, why: "failed" });
   });
+});
+
+it("numer robota <-> prefiks tematow", () => {
+  expect(["fl-k7m3xq", " FL-K7M3XQ ", "flora/robot1/", "sim/robot1"].map(robotBase))
+    .toEqual(["flora/fl-k7m3xq", "flora/fl-k7m3xq", "flora/robot1", "sim/robot1"]);
+  expect(["flora/fl-k7m3xq", "sim/robot1"].map(robotName)).toEqual(["fl-k7m3xq", "sim/robot1"]);
 });

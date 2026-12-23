@@ -45,6 +45,7 @@
 
 #include "flora_ota.h"
 #include "flora_board.h"
+#include "flora_id.h"
 #include "flora_mqtt.h"
 #include "flora_store.h"
 
@@ -119,8 +120,7 @@ static esp_err_t server_access(char *host, size_t host_cap, char *user, size_t u
 {
     char uri[96];
     strncpy(uri, FLORA_MQTT_URI_DEFAULT, sizeof uri - 1); uri[sizeof uri - 1] = 0;
-    strncpy(user, FLORA_MQTT_USER_DEFAULT, user_cap - 1); user[user_cap - 1] = 0;
-    pass[0] = 0;
+    flora_id_login(user, user_cap, pass, pass_cap);
 
     flora_store_t h;
     if (flora_store_open(FLORA_NVS_NS_NET, &h) == ESP_OK) {
@@ -129,12 +129,10 @@ static esp_err_t server_access(char *host, size_t host_cap, char *user, size_t u
         if (strncmp(nvs_uri, "mqtts://", 8) == 0) {
             strcpy(uri, nvs_uri);
         }
-        flora_store_get_str(h, FLORA_NVS_MQTT_USER, user, user_cap, FLORA_MQTT_USER_DEFAULT);
-        flora_store_get_str(h, FLORA_NVS_MQTT_PASS, pass, pass_cap, "");
         flora_store_close(h);
     }
     if (pass[0] == 0) {
-        ESP_LOGE(TAG, "brak hasla serwera w NVS (config/mqtt_pass)");
+        ESP_LOGE(TAG, "brak hasla serwera (config/mqtt_pass)");
         return ESP_ERR_INVALID_STATE;
     }
 

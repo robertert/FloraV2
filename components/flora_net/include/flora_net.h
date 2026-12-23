@@ -13,7 +13,8 @@ extern "C" {
 
 typedef struct {
     /** Identyfikator klienta MQTT - rozny dla kazdej jednostki, bo broker
-     *  rozlacza starszego klienta o tym samym identyfikatorze. NULL = "flora-hub". */
+     *  rozlacza starszego klienta o tym samym identyfikatorze. Numer seryjny
+     *  robota dopisuje sie sam. NULL = "flora-hub". */
     const char *client_id;
     /** Temat "online"/"offline" (retain + testament), wzgledny. NULL = "status". */
     const char *status_topic;

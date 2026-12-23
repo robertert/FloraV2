@@ -268,17 +268,17 @@
 #define FLORA_WIFI_SSID_DEFAULT "iPhone Robert"
 #define FLORA_WIFI_PASS_DEFAULT "SWER1234"
 /* Broker docelowy: serwer (tools/server), MQTT z TLS i logowaniem.
- * Login nie jest tajny, wiec jest tutaj. HASLA TU NIE MA: robot bierze je
- * z NVS (cmd/config/mqtt_pass), zeby nie trafialo do repo ani do binarek
- * rozsylanych przez OTA. Po erase-flash trzeba je wpisac raz ponownie. */
+ * LOGINU I HASLA TU NIE MA: kazdy robot ma wlasne, w partycji "fctry"
+ * (flora_id.h), zeby nie trafialy do repo ani do binarek OTA. */
 #define FLORA_MQTT_URI_DEFAULT "mqtts://vps-91a4a09b.vps.ovh.ca:8883"
-#define FLORA_MQTT_USER_DEFAULT "robot1"
+/* Numer seryjny (login i temat flora/<numer>) dla plytek bez partycji "fctry"
+ * z danymi z produkcji - patrz flora_id.h. */
+#define FLORA_SERIAL_DEFAULT "robot1"
 /* Zapas: broker na Macu, bez hasel, po nazwie mDNS (DHCP hotspotu zmienia
  * adresy, nazwa zostaje; `scutil --get LocalHostName`). Robot probuje go,
  * gdy serwer nie odpowiada - w domu bez internetu, albo bez hasla w NVS -
  * i wtedy da sie go naprawic z lokalnego panelu. */
 #define FLORA_MQTT_URI_LOCAL "mqtt://Roberts-MacBook-Pro.local:1883"
-#define FLORA_MQTT_BASE_TOPIC "flora/robot1"
 
 #define FLORA_NVS_NS_NET "net"
 #define FLORA_NVS_WIFI_SSID "wifi_ssid"
@@ -288,10 +288,11 @@
 #define FLORA_NVS_WIFI_PREV_SSID "wifi_prev_ssid"
 #define FLORA_NVS_WIFI_PREV_PASS "wifi_prev_pass"
 #define FLORA_NVS_MQTT_URI "mqtt_uri"
-/* Login i haslo brokera. Bez wpisu w NVS login to FLORA_MQTT_USER_DEFAULT,
- * a hasla nie ma wcale. Ustawiane zdalnie: cmd/config/mqtt_user, mqtt_pass. */
+/* Login i haslo brokera ustawione zdalnie; bez wpisu obowiazuja dane
+ * z produkcji (flora_id_login). Ustawiane zdalnie: cmd/config/mqtt_user, mqtt_pass. */
 #define FLORA_NVS_MQTT_USER "mqtt_user"
 #define FLORA_NVS_MQTT_PASS "mqtt_pass"
+#define FLORA_NVS_LOGIN_OWNER "login_owner" /**< numer seryjny, do ktorego nalezy powyzszy login */
 
 /* ---- Autonomia (hub_autocfg): straznik, pilot, podlewanie, misja, sen ----
  * Wszystko domyslnie WYLACZONE; przelaczniki i progi w tej przestrzeni NVS,

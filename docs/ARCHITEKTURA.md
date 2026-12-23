@@ -1354,8 +1354,8 @@ jest w komponencie - odstęp rośnie wykładniczo, ma sufit i losowy rozrzut.
 1. ustawienia z NVS (zmieniane zdalnie),
 2. poprzednia sieć WiFi: ostatnia z NVS, która doprowadziła do brokera
    (`wifi_prev_*`, robot zapisuje ją sam),
-3. serwer wkompilowany w firmware (MQTT po TLS, port 8883, login `robot1`,
-   **hasło tylko z NVS** - nie ma go w kodzie ani w binarkach OTA),
+3. serwer wkompilowany w firmware (MQTT po TLS, port 8883; login i hasło
+   robota, nie ma ich w kodzie ani w binarkach OTA),
 4. broker na komputerze deweloperskim po nazwie mDNS, bez haseł.
 
 Gdy żadna próba nie wyjdzie (np. router startuje dłużej niż robot), w tle
@@ -1366,9 +1366,17 @@ Test hostowy z atrapami: `components/flora_net/host`.
 Zły adres albo hasło w NVS nie wymaga kabla - robot przechodzi do kolejnych
 prób, a z lokalnego brokera da się go naprawić.
 
+**Tożsamość robota** (`flora_id`): numer seryjny i hasło są w osobnej
+partycji NVS `fctry` (0x22000), jeden obraz dla bryły i głowicy. Numer jest
+loginem do brokera i `/ota/`, bazą tematów i częścią `client_id`. Firmware jest
+wspólny dla wszystkich robotów, a OTA i `idf.py flash` partycji nie ruszają.
+`config/mqtt_pass` w NVS ma pierwszeństwo (zmiana hasła bez kabla), ale tylko dla
+tego samego numeru. Płytka bez partycji to `robot1` z hasłem z NVS.
+Nowy robot: `tools/factory/new_robot.py`, konto na serwerze: `tools/server/robot.sh`.
+
 ### 11.2 MQTT
 
-Baza tematów `flora/robot1/`. Payloady to płaski JSON z jednostkami
+Baza tematów `flora/<numer seryjny>/`. Payloady to płaski JSON z jednostkami
 w nazwach pól (wprost do Telegrafa); nazwy pól logicznych i tekstowych są
 unikalne w całej telemetrii (wymóg parsera Telegrafa).
 
@@ -1474,7 +1482,7 @@ połączyć - stąd kryterium potwierdzenia. Głowica działa tak samo z tagami
 | Usługa | Obraz | Rola |
 |---|---|---|
 | Caddy | `flora-caddy` | HTTPS z Let's Encrypt, reverse proxy: Grafana `/`, panel `/panel/`, pliki OTA `/ota/`, MQTT po WebSocket `/mqtt` |
-| Mosquitto | `flora-mosquitto` | broker MQTT z TLS na 8883, konta i ACL (`robot1`, `panel`, telegraf) |
+| Mosquitto | `flora-mosquitto` | broker MQTT z TLS na 8883, konta i ACL (roboty, `panel`, telegraf) |
 | Telegraf | `flora-telegraf` | subskrypcja tematów, parser JSON, zapis do InfluxDB |
 | InfluxDB 2.7 | oficjalny | baza szeregów czasowych, bez portów na zewnątrz |
 | Grafana | `flora-grafana` | dashboard "Flora robot", provisioning źródła i paneli |

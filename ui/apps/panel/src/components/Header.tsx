@@ -1,4 +1,4 @@
-import { isFresh, type RobotState } from "@flora/core";
+import { isFresh, robotBase, type RobotState } from "@flora/core";
 import { useEffect, useState, type FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { flora, load, save, useNow, useRobot } from "../flora";
@@ -72,7 +72,7 @@ export function Header() {
 
   const doConnect = () => {
     save("flora.url", url); save("flora.base", base); save("flora.user", user);
-    flora.conn.connect({ url, base, user, pass });
+    flora.conn.connect({ url, base: robotBase(base), user, pass });
   };
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export function Header() {
          * nie rozpoznaja logowania. */
         <form className="login" autoComplete="on" onSubmit={onSubmit}>
           <input value={url} onChange={(e) => setUrl(e.target.value)} title="adres brokera WebSocket" autoComplete="off" />
-          <input value={base} onChange={(e) => setBase(e.target.value)} title="prefiks tematow" style={{ width: 130 }} autoComplete="off" />
+          <input value={base} onChange={(e) => setBase(e.target.value)} title="numer seryjny robota albo prefiks tematow" style={{ width: 130 }} autoComplete="off" />
           <input name="username" value={user} onChange={(e) => setUser(e.target.value)} placeholder="login"
                  style={{ width: 90 }} autoComplete="username" autoCapitalize="none" spellCheck={false} />
           <input name="password" type="password" value={pass} onChange={(e) => setPass(e.target.value)}

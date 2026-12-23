@@ -13,13 +13,12 @@
 #include "head_remote.h"
 #include "flora_board.h"
 #include "flora_diag.h"
+#include "flora_id.h"
 #include "flora_mqtt.h"
 #include "flora_ota.h"
 #include "flora_store.h"
 
 static const char *TAG = "zdalne";
-
-#define CMD_PREFIX FLORA_MQTT_BASE_TOPIC "/headcmd/"
 
 static esp_timer_handle_t s_reboot;
 
@@ -93,7 +92,7 @@ static void on_cmd(const char *topic, size_t topic_len,
                    const char *data, size_t data_len, void *ctx)
 {
     /* Temat jest pelny, z prefiksem: <base>/headcmd/<nazwa>. */
-    const size_t prefix = strlen(CMD_PREFIX);
+    const size_t prefix = strlen(flora_id()->base) + strlen("/headcmd/");
     if (topic_len <= prefix || topic_len - prefix >= 32) {
         return;
     }

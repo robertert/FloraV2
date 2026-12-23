@@ -13,5 +13,9 @@ nvs,      data, nvs,      0x9000,  0x6000
 otadata,  data, ota,      0xf000,  0x2000
 phy_init, data, phy,      0x11000, 0x1000
 coredump, data, coredump, 0x12000, 64K
+# Numer seryjny i haslo robota (components/flora_id), wgrywane raz na produkcji.
+# W wolnym miejscu przed ota_0, wiec niczego nie przesuwa. Nie nadpisuja jej
+# OTA ani "idf.py flash"; kasuje ja tylko erase-flash.
+fctry,    data, nvs,      0x22000, 0x6000
 ota_0,    app,  ota_0,    0x30000, 3M
 ota_1,    app,  ota_1,    ,        3M

@@ -21,6 +21,7 @@
 #include "hub_sensorcal.h"
 #include "flora_pump.h"
 #include "flora_board.h"
+#include "flora_id.h"
 #include "flora_mqtt.h"
 #include "flora_soil.h"
 #include "flora_store.h"
@@ -231,13 +232,13 @@ void hub_config_publish(void)
 
     strncpy(ssid, FLORA_WIFI_SSID_DEFAULT, sizeof ssid - 1); ssid[sizeof ssid - 1] = 0;
     strncpy(uri, FLORA_MQTT_URI_DEFAULT, sizeof uri - 1);    uri[sizeof uri - 1] = 0;
-    strncpy(muser, FLORA_MQTT_USER_DEFAULT, sizeof muser - 1); muser[sizeof muser - 1] = 0;
+    snprintf(muser, sizeof muser, "%s", flora_id()->serial);
 
     flora_store_t h;
     if (flora_store_open(FLORA_NVS_NS_NET, &h) == ESP_OK) {
         flora_store_get_str(h, FLORA_NVS_WIFI_SSID, ssid, sizeof ssid, FLORA_WIFI_SSID_DEFAULT);
         flora_store_get_str(h, FLORA_NVS_MQTT_URI, uri, sizeof uri, FLORA_MQTT_URI_DEFAULT);
-        flora_store_get_str(h, FLORA_NVS_MQTT_USER, muser, sizeof muser, FLORA_MQTT_USER_DEFAULT);
+        flora_store_get_str(h, FLORA_NVS_MQTT_USER, muser, sizeof muser, flora_id()->serial);
         flora_store_close(h);
     }
     float kp = FLORA_PID_KP_DEFAULT, ki = FLORA_PID_KI_DEFAULT, kd = FLORA_PID_KD_DEFAULT;

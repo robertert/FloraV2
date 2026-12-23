@@ -36,7 +36,7 @@ fi
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 
-mkdir -p data/caddy data/mosquitto data/influxdb data/grafana data/ota/hub data/ota/head certs
+mkdir -p data/caddy data/mosquitto data/influxdb data/grafana data/ota/hub data/ota/head certs robots
 
 # Skrot hasla robota dla Caddy'ego (logowanie do /ota/). Liczony przy kazdym
 # uruchomieniu, wiec zmiana MQTT_PASS_ROBOT w .env od razu go odswieza.
@@ -47,9 +47,10 @@ grep -v '^OTA_PASS_HASH=' .env > .env.tmp
 echo "OTA_PASS_HASH='$hash'" >> .env.tmp
 chmod 600 .env.tmp && mv .env.tmp .env
 
-# Plik hasel brokera, zawsze od nowa z .env - zmiana hasla = edycja .env
-# i ponowne ./setup.sh. Hasla sa w nim jako skroty, nie jawnym tekstem.
-: > mosquitto/passwd
+# Plik hasel brokera: konta z .env nadpisywane przy kazdym uruchomieniu
+# (zmiana hasla = edycja .env i ponowne ./setup.sh), a konta robotow dodane
+# przez robot.sh zostaja. Hasla sa w nim jako skroty, nie jawnym tekstem.
+touch mosquitto/passwd
 chmod 600 mosquitto/passwd
 for pair in "robot1:$MQTT_PASS_ROBOT" "telegraf:$MQTT_PASS_TELEGRAF" "panel:$MQTT_PASS_PANEL"; do
     docker run --rm -v "$PWD/mosquitto:/m" "$MOSQUITTO_IMAGE" \

@@ -25,7 +25,7 @@
  *                                     wylaczone, patrz hub_autocfg.h
  *
  * Wartosc "-" dla kluczy tekstowych kasuje klucz (wraca wartosc
- * wkompilowana, czyli serwer i login robot1 z flora_board.h).
+ * wkompilowana, czyli serwer z flora_board.h i login z flora_id.h).
  *
  * Zly adres albo haslo nie odcinaja robota na dobre: przy nieudanym
  * polaczeniu bringup_net_connect() wraca do wartosci wkompilowanych.

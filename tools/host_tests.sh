@@ -82,7 +82,7 @@ run spool "$OUT/spool"
 # Lancuch polaczen WiFi/MQTT z atrapami ESP-IDF: zle haslo, brak sieci, powrot.
 # shellcheck disable=SC2086
 $CC $CFLAGS -Iflora_net/host/stubs -Iflora_net/include -Iflora_wifi/include -Iflora_mqtt/include \
-    -Iflora_store/include -o "$OUT/net" flora_net/host/test.c flora_net/flora_net.c
+    -Iflora_store/include -Iflora_id/include -o "$OUT/net" flora_net/host/test.c flora_net/flora_net.c flora_id/flora_id.c
 run net "$OUT/net"
 
 # Nagranie -> odtworzenie: syntetyczny przejazd przez replay (flora_navcore).

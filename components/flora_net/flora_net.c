@@ -20,13 +20,14 @@
 
 #include "flora_net.h"
 #include "flora_board.h"
+#include "flora_id.h"
 #include "flora_store.h"
 #include "flora_wifi.h"
 #include "flora_mqtt.h"
 
 static const char *TAG = "siec";
 
-static char s_client_id[32]    = "flora-hub";
+static char s_client_id[48];
 static char s_status_topic[32] = "status";
 static char s_net_topic[32]    = "net";
 static void (*s_on_mqtt)(bool connected);
@@ -128,7 +129,7 @@ static esp_err_t start_mqtt(const net_attempt_t *a)
 {
     flora_mqtt_cfg_t mcfg = FLORA_MQTT_DEFAULT_CFG();
     mcfg.uri        = a->uri;
-    mcfg.base_topic = FLORA_MQTT_BASE_TOPIC;
+    mcfg.base_topic = flora_id()->base;
     mcfg.client_id  = s_client_id;
     mcfg.lwt_topic  = s_status_topic;
     /* Pusty login = broker bez uwierzytelniania. */
@@ -223,9 +224,10 @@ static void remember_wifi(const char *ssid, const char *pass, const char *pssid,
 
 esp_err_t flora_net_connect(const flora_net_cfg_t *cfg)
 {
-    if (cfg && cfg->client_id) {
-        strncpy(s_client_id, cfg->client_id, sizeof s_client_id - 1);
-    }
+    /* Z numerem seryjnym: broker rozlacza starszego klienta o tym samym
+     * identyfikatorze, wiec dwa roboty wyrzucalyby sie nawzajem. */
+    snprintf(s_client_id, sizeof s_client_id, "%s-%s",
+             cfg && cfg->client_id ? cfg->client_id : "flora-hub", flora_id()->serial);
     if (cfg && cfg->status_topic) {
         strncpy(s_status_topic, cfg->status_topic, sizeof s_status_topic - 1);
     }
@@ -235,14 +237,14 @@ esp_err_t flora_net_connect(const flora_net_cfg_t *cfg)
     s_on_mqtt = cfg ? cfg->on_mqtt : NULL;
 
     /* --- dane dostepowe --- */
-    char ssid[33], pass[65], uri[96], muser[33], mpass[65] = "";
+    char ssid[33], pass[65], uri[96], muser[33], mpass[65];
     char pssid[33] = "", ppass[65] = "";   /* ostatnia siec z NVS, ktora zadzialala */
     flora_store_t store = NULL;
 
     strncpy(ssid,  FLORA_WIFI_SSID_DEFAULT, sizeof(ssid) - 1);  ssid[sizeof(ssid) - 1] = 0;
     strncpy(pass,  FLORA_WIFI_PASS_DEFAULT, sizeof(pass) - 1);  pass[sizeof(pass) - 1] = 0;
     strncpy(uri,   FLORA_MQTT_URI_DEFAULT,  sizeof(uri) - 1);   uri[sizeof(uri) - 1]  = 0;
-    strncpy(muser, FLORA_MQTT_USER_DEFAULT, sizeof(muser) - 1); muser[sizeof(muser) - 1] = 0;
+    flora_id_login(muser, sizeof muser, mpass, sizeof mpass);
 
     if (flora_store_open(FLORA_NVS_NS_NET, &store) == ESP_OK) {
         flora_store_get_str(store, FLORA_NVS_WIFI_SSID, ssid, sizeof(ssid),
@@ -251,9 +253,6 @@ esp_err_t flora_net_connect(const flora_net_cfg_t *cfg)
                             FLORA_WIFI_PASS_DEFAULT);
         flora_store_get_str(store, FLORA_NVS_MQTT_URI, uri, sizeof(uri),
                             FLORA_MQTT_URI_DEFAULT);
-        flora_store_get_str(store, FLORA_NVS_MQTT_USER, muser, sizeof(muser),
-                            FLORA_MQTT_USER_DEFAULT);
-        flora_store_get_str(store, FLORA_NVS_MQTT_PASS, mpass, sizeof(mpass), "");
         flora_store_get_str(store, FLORA_NVS_WIFI_PREV_SSID, pssid, sizeof(pssid), "");
         flora_store_get_str(store, FLORA_NVS_WIFI_PREV_PASS, ppass, sizeof(ppass), "");
         flora_store_close(store);
@@ -268,7 +267,7 @@ esp_err_t flora_net_connect(const flora_net_cfg_t *cfg)
         return ESP_ERR_INVALID_STATE;
     }
     if (mpass[0] == 0) {
-        ESP_LOGW(TAG, "  brak hasla brokera w NVS - serwer odmowi, zostanie broker lokalny");
+        ESP_LOGW(TAG, "  brak hasla brokera - serwer odmowi, zostanie broker lokalny");
         ESP_LOGW(TAG, "  ustaw je raz: config/mqtt_pass (z lokalnego panelu)");
     }
 
@@ -279,18 +278,19 @@ esp_err_t flora_net_connect(const flora_net_cfg_t *cfg)
      *   2. poprzednia siec        ostatnia z NVS, ktora doprowadzila do brokera:
      *                             po zlym hasle robot wraca do domu, a nie na
      *                             hotspot, ktory akurat moze byc wylaczony
-     *   3. serwer z firmware      wkompilowane WiFi, adres i login; haslo z NVS
+     *   3. serwer z firmware      wkompilowane WiFi i adres, login z produkcji
      *   4. broker na Macu         bez hasel - w domu bez internetu i przy
      *                             zgubionym hasle; stad da sie robota naprawic
      * NVS zostaje nietkniete: po chwilowej awarii serwera nastepny restart
      * znow zacznie od ustawien zapisanych. Identyczne proby sa pomijane,
      * tak samo jak te, ktore roznia sie wylacznie brokerem, gdy poprzednia
      * padla juz na WiFi - do brokera i tak by nie doszlo. */
+    const flora_id_t *id = flora_id();
     const net_attempt_t attempts[] = {
         { "nvs",     "z NVS",            ssid, pass, uri, muser, mpass },
         { "prev",    "poprzednia siec",  pssid, ppass, uri, muser, mpass },
         { "default", "serwer domyslny", FLORA_WIFI_SSID_DEFAULT, FLORA_WIFI_PASS_DEFAULT,
-                             FLORA_MQTT_URI_DEFAULT, FLORA_MQTT_USER_DEFAULT, mpass },
+                             FLORA_MQTT_URI_DEFAULT, id->serial, id->factory ? id->pass : mpass },
         { "local",   "broker lokalny",  FLORA_WIFI_SSID_DEFAULT, FLORA_WIFI_PASS_DEFAULT,
                              FLORA_MQTT_URI_LOCAL, "", "" },
     };
