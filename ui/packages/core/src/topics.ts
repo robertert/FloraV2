@@ -176,6 +176,10 @@ export interface NetReport {
   fail: "none" | "no_ap" | "auth" | "wifi" | "broker";
 }
 
+/** flora_net.c - wynik cmd/wifi_scan (bez retain); ok = robot polaczy sie z ta siecia */
+export interface WifiAp { ssid: string; rssi: number; ok: boolean }
+export interface WifiScan { aps?: WifiAp[]; err?: string }
+
 /** tele/log i head/log */
 export interface LogLine { lvl: "E" | "W" | "I" | "D" | "V"; t_ms: number; tag?: string; msg: string }
 
@@ -211,6 +215,7 @@ export interface TopicMap {
   "head/ota": OtaStatus;
   "net": NetReport;
   "headnet": NetReport;
+  "wifi_scan": WifiScan;
 }
 export type KnownTopic = keyof TopicMap;
 

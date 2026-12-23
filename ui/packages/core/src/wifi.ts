@@ -7,20 +7,26 @@
 import { command, type CommandResult } from "./command";
 import type { FloraConnection } from "./connection";
 import type { RobotState, RobotStore } from "./store";
-import type { NetReport } from "./topics";
+import type { NetReport, WifiAp, WifiScan } from "./topics";
 
 /** Najgorszy start bryly: 20-50 s na kazda siec z listy, potem maszt i glowica. */
 export const WIFI_WAIT_MS = 240_000;
 
 const bytes = (s: string) => encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, "x").length;
 
+function ssidProblem(ssid: string): string | null {
+  if (!ssid) return "Wpisz nazwę sieci.";
+  if (bytes(ssid) > 32) return "Nazwa sieci jest za długa.";
+  /* Robot ucina spacje z konca, a "-" znaczy u niego "skasuj ustawienie". */
+  if (/\s$/.test(ssid) || ssid === "-") return "Robot nie obsłuży takiej nazwy sieci.";
+  return null;
+}
+
 /** Blad w danych albo null. Limity jak w hub_config.c i WPA2. */
 export function wifiProblem(ssid: string, pass: string): string | null {
   try {
-    if (!ssid) return "Wpisz nazwę sieci.";
-    if (bytes(ssid) > 32) return "Nazwa sieci jest za długa.";
-    /* Robot ucina spacje z konca, a "-" znaczy u niego "skasuj ustawienie". */
-    if (/\s$/.test(ssid) || ssid === "-") return "Robot nie obsłuży takiej nazwy sieci.";
+    const e = ssidProblem(ssid);
+    if (e) return e;
     if (bytes(pass) < 8) return "Hasło WiFi ma co najmniej 8 znaków.";
     if (bytes(pass) > 63 && !/^[0-9a-f]{64}$/i.test(pass)) return "Hasło jest za długie.";
     if (/\s$/.test(pass)) return "Robot nie obsłuży hasła ze spacją na końcu.";
@@ -96,6 +102,37 @@ export async function changeWifi(
   const head = withHead ? (await newReport(store, "headnet", headId, Math.max(0, until - Date.now()))) ?? "missing" : null;
   return { ok: true, hub, head };
 }
+
+/** Skan trwa 2-3 s, reszta to zapas na slabe lacze. */
+export const SCAN_WAIT_MS = 15_000;
+
+export type ScanResult =
+  | { ok: true; aps: WifiAp[] }
+  /** old = firmware bez skanu; failed = skan nieudany albo brak wyniku. */
+  | { ok: false; why: "old" | "failed" };
+
+/** Sieci, ktore widzi robot (iPhone nie podaje apkom swojej listy). Najmocniejsze pierwsze. */
+export async function scanWifi(conn: Conn, waitMs = SCAN_WAIT_MS, ackMs?: number): Promise<ScanResult> {
+  let finish: (s: WifiScan | null) => void = () => {};
+  const result = new Promise<WifiScan | null>((resolve) => { finish = resolve; });
+  const timer = setTimeout(() => finish(null), waitMs);
+  /* Nasluch przed komenda, zeby szybki wynik nie przepadl. */
+  const off = conn.onRaw((rel, text) => {
+    if (rel !== "wifi_scan") return;
+    try { finish(JSON.parse(text) as WifiScan); } catch { finish(null); }
+  });
+  try {
+    const r = await command(conn, "wifi_scan", "1", ackMs);
+    if (!r.ok) return { ok: false, why: r.why === "refused" && r.code === "ESP_ERR_NOT_SUPPORTED" ? "old" : "failed" };
+    const s = await result;
+    if (!s?.aps) return { ok: false, why: "failed" };
+    /* Nazwa nie w UTF-8 wrocilaby do robota zmieniona. */
+    const aps = s.aps.filter((a) => !a.ssid.includes("\uFFFD") && !ssidProblem(a.ssid));
+    return { ok: true, aps: aps.sort((a, b) => Number(b.ok) - Number(a.ok) || b.rssi - a.rssi) };
+  } finally { clearTimeout(timer); off(); }
+}
+
+export const signalText = (rssi: number) => (rssi >= -60 ? "mocny sygnał" : rssi >= -72 ? "średni sygnał" : "słaby sygnał");
 
 const FAIL_PL: Record<NetReport["fail"], string> = {
   none: "", no_ap: "nie widzi tej sieci (sprawdź nazwę, robot obsługuje tylko 2,4 GHz)",

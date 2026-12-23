@@ -32,6 +32,14 @@ typedef struct {
  */
 esp_err_t flora_net_connect(const flora_net_cfg_t *cfg);
 
+/**
+ * @brief Szuka sieci WiFi w tle i publikuje wynik na "wifi_scan" (bez retain):
+ *        {"aps":[{"ssid":"dom","rssi":-52,"ok":true}]} albo {"err":"..."}.
+ *
+ * @return ESP_ERR_INVALID_STATE, gdy poprzedni skan jeszcze trwa
+ */
+esp_err_t flora_net_scan(void);
+
 #ifdef __cplusplus
 }
 #endif

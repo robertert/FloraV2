@@ -1378,6 +1378,7 @@ unikalne w całej telemetrii (wymóg parsera Telegrafa).
 |---|---|
 | `status` | online / offline (retain + testament) |
 | `net` | sieć, w której bryła faktycznie jest: `ssid`, `want`, `src`, `fail` (retain) |
+| `wifi_scan` | sieci w zasięgu, odpowiedź na `cmd/wifi_scan` (bez retain) |
 | `tele/*` | stan bryły: `drive`, `pid`, `pose*`, `nav_sun`, `power`, `soil`, `sonar`, `temp`, `pump`, `mast`, `sys`, `safety`, `pilot`, `water`, `mission`, `energy`, `sleep`, `rec`, `track_cal`, `wheel_cal`, `boot`, `log`, `ota`, `spool` |
 | `head/*` | wiadomości głowicy i tagcamu przekazane przez bryłę: `attitude`, `sun`, `weather`, `status`, `hello`, `mag`, `mag_cal`, `level_cal`, `obstacles`, `tags`, `cam`, `link`, `sys` |
 | `config_*` | bieżąca konfiguracja (retain): `config_nav`, `config_drive`, `config_auto`, `config_guard`, `config_pilot`, `config_water`, `config_seek`, `config_energy`, `config_spool`, `config_cal`, `config_tags/<id>` |
@@ -1816,6 +1817,7 @@ Moc WiFi w `hub/sdkconfig`,
 | `log` | `"<tag> <poziom>"` | poziom logów na MQTT |
 | `config/<klucz>` | wartość / `-` | zapis do NVS |
 | `ota` | `latest` / `hub-vX.Y.Z` | aktualizacja |
+| `wifi_scan` | - | szuka sieci WiFi, wynik na `wifi_scan` |
 | `reboot` | - | restart |
 
 ### 18.4 Najważniejsze klucze konfiguracji

@@ -20,6 +20,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -97,6 +98,23 @@ esp_err_t flora_wifi_wait_connected(uint32_t timeout_ms);
 
 bool flora_wifi_is_connected(void);
 void flora_wifi_get_info(flora_wifi_info_t *out);
+
+/** Siec znaleziona w skanie. */
+typedef struct {
+    char   ssid[33];
+    int8_t rssi;       /**< najmocniejszy nadajnik o tej nazwie */
+    bool   ok;         /**< WPA2/WPA3 z haslem, czyli taka, z ktora sie polaczymy */
+} flora_wifi_ap_t;
+
+/**
+ * @brief Szuka sieci w zasiegu. BLOKUJE na ok. 2-3 s, polaczenie zostaje.
+ *
+ * Kazda nazwa raz, ukryte sieci pominiete. Nie wolac z zadania zdarzen
+ * ani z zadania MQTT - na czas skanu stanelyby komendy.
+ *
+ * @param[out] n  liczba wpisow w out
+ */
+esp_err_t flora_wifi_scan(flora_wifi_ap_t *out, size_t cap, size_t *n);
 
 /** Nazwa powodu rozlaczenia, do logu. */
 const char *flora_wifi_reason_str(uint8_t reason);

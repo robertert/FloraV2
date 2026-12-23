@@ -124,6 +124,25 @@ esp_err_t flora_mqtt_publish_fmt(const char *t, int q, bool r, const char *fmt, 
     return ESP_OK;
 }
 
+static char s_scan[4096];
+esp_err_t flora_mqtt_publish_live(const char *t, const void *d, size_t len, int q, bool r)
+{
+    CHECK(strcmp(t, "wifi_scan") == 0 && q == 1 && !r && len < sizeof s_scan);
+    memcpy(s_scan, d, len);
+    s_scan[len] = 0;
+    return ESP_OK;
+}
+static flora_wifi_ap_t s_found[20];
+static size_t s_nfound;
+static esp_err_t s_scan_err;
+esp_err_t flora_wifi_scan(flora_wifi_ap_t *out, size_t cap, size_t *n)
+{
+    CHECK(cap >= s_nfound);
+    memcpy(out, s_found, s_nfound * sizeof *out);
+    *n = s_nfound;
+    return s_scan_err;
+}
+
 /* ---- scenariusze ---- */
 static void reset(void)
 {
@@ -238,9 +257,31 @@ static void test_escape(void)
     CHECK(boot() == ESP_OK && rep("nvs", "none", "a'b'c"));
 }
 
+static void test_scan(void)
+{
+    s_nfound = 3;
+    s_found[0] = (flora_wifi_ap_t){ "dom \"5\" \\", -50, true };
+    s_found[1] = (flora_wifi_ap_t){ "zly\n", -60, true };
+    s_found[2] = (flora_wifi_ap_t){ "hotel", -70, false };
+    CHECK(flora_net_scan() == ESP_OK);
+    CHECK(strcmp(s_scan, "{\"aps\":[{\"ssid\":\"dom \\\"5\\\" \\\\\",\"rssi\":-50,\"ok\":true},"
+                         "{\"ssid\":\"hotel\",\"rssi\":-70,\"ok\":false}]}") == 0);
+    /* Najgorszy przypadek: komplet nazw z samych cudzyslowow miesci sie caly. */
+    s_nfound = 20;
+    for (int i = 0; i < 20; i++) {
+        memset(s_found[i].ssid, '"', 32);
+        s_found[i].ssid[32] = 0; s_found[i].rssi = -100; s_found[i].ok = false;
+    }
+    CHECK(flora_net_scan() == ESP_OK && strcmp(s_scan + strlen(s_scan) - 3, "}]}") == 0);
+    s_nfound = 0;
+    CHECK(flora_net_scan() == ESP_OK && strcmp(s_scan, "{\"aps\":[]}") == 0);
+    s_scan_err = ESP_FAIL;
+    CHECK(flora_net_scan() == ESP_OK && strcmp(s_scan, "{\"err\":\"blad\"}") == 0);
+}
+
 int main(void)
 {
-    test_change(); test_no_internet(); test_default(); test_background(); test_escape();
+    test_change(); test_no_internet(); test_default(); test_background(); test_escape(); test_scan();
     printf("WYNIK: %s\n", s_bad ? "BLEDY" : "OK");
     return s_bad != 0;
 }

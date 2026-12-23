@@ -138,6 +138,10 @@ c.on("message", (topic, buf) => {
     }
   } else if (cmd === "ota") ota = 0;
   else if (cmd === "config/wifi_ssid" || cmd === "config/wifi_pass") res = setWifi("net", cmd.slice(7), arg);
+  else if (cmd === "wifi_scan" && oldFw) res = "ESP_ERR_NOT_SUPPORTED";
+  else if (cmd === "wifi_scan") setTimeout(() => pub("wifi_scan", { aps: [
+    { ssid: wifi.net!.ok, rssi: -48, ok: true }, { ssid: "Ogród \"dół\"", rssi: -66, ok: true },
+    { ssid: "Kawiarnia", rssi: -58, ok: false }, { ssid: "sasiad", rssi: -81, ok: true }] }), 2500);
   else if (cmd === "reboot") reboot("net");
   console.log("cmd/" + cmd, cmd.endsWith("_pass") ? "***" : JSON.stringify(arg), "->", res);
   pub("ack/" + cmd, res);

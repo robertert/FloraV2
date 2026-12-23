@@ -39,6 +39,7 @@
 #include "flora_board.h"
 #include "flora_motors.h"
 #include "flora_mqtt.h"
+#include "flora_net.h"
 #include "flora_pump.h"
 #include "flora_pwrsw.h"
 
@@ -281,6 +282,9 @@ static void on_cmd(const char *topic, size_t topic_len,
     else if (strcmp(cmd, "level_cal") == 0)   { err = hub_ota_in_progress() ? ESP_ERR_INVALID_STATE
                                                                             : hub_headcal_level(arg); }
     else if (strcmp(cmd, "stall_clear") == 0) { err = flora_motors_clear_stall(); }
+    /* Skan wycisza lacze na chwile - w jezdzie recznej zadzialalby dead-man. */
+    else if (strcmp(cmd, "wifi_scan") == 0)   { err = hub_ota_in_progress() || s_driving ? ESP_ERR_INVALID_STATE
+                                                                                         : flora_net_scan(); }
     else if (strcmp(cmd, "reboot") == 0)      { err = cmd_reboot(); }
     else if (strcmp(cmd, "ota") == 0)         { err = hub_ota_start(arg); }
     else if (strncmp(cmd, "config/", 7) == 0) { err = hub_config_set(cmd + 7, arg); }

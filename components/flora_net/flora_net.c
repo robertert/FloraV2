@@ -356,3 +356,69 @@ esp_err_t flora_net_connect(const flora_net_cfg_t *cfg)
     ESP_LOGE(TAG, "  brak polaczenia - w tle ponawiam: %s, siec \"%s\"", bg->label, bg->ssid);
     return r;
 }
+
+/* ---- skan sieci ---- */
+
+#define SCAN_MAX 20
+static volatile bool s_scanning;
+
+/** Nazwa do JSON bez zmian tresci: klient odesle ja jako wifi_ssid. */
+static bool json_ssid(char *out, size_t cap, const char *in)
+{
+    size_t n = 0;
+    for (; *in; in++) {
+        if ((unsigned char)*in < 0x20 || n + 3 > cap) {
+            return false;
+        }
+        if (*in == '"' || *in == '\\') {
+            out[n++] = '\\';
+        }
+        out[n++] = *in;
+    }
+    out[n] = 0;
+    return true;
+}
+
+static void scan_task(void *arg)
+{
+    /* Statyczne, bo skan jest tylko jeden naraz (s_scanning). */
+    static flora_wifi_ap_t aps[SCAN_MAX];
+    static char buf[SCAN_MAX * 104 + 16];
+    size_t n = 0;
+    esp_err_t err = flora_wifi_scan(aps, SCAN_MAX, &n);
+    int len;
+    if (err != ESP_OK) {
+        len = snprintf(buf, sizeof buf, "{\"err\":\"%s\"}", esp_err_to_name(err));
+    } else {
+        len = snprintf(buf, sizeof buf, "{\"aps\":[");
+        const char *sep = "";
+        for (size_t i = 0; i < n; i++) {
+            char ssid[68];
+            if (!json_ssid(ssid, sizeof ssid, aps[i].ssid)) {
+                continue;
+            }
+            len += snprintf(buf + len, sizeof buf - len, "%s{\"ssid\":\"%s\",\"rssi\":%d,\"ok\":%s}",
+                            sep, ssid, aps[i].rssi, aps[i].ok ? "true" : "false");
+            sep = ",";
+        }
+        len += snprintf(buf + len, sizeof buf - len, "]}");
+    }
+    /* _live: wynik skanu nie ma czego szukac w buforze telemetrii. */
+    flora_mqtt_publish_live("wifi_scan", buf, (size_t)len, 1, false);
+    ESP_LOGI(TAG, "skan WiFi: %u sieci (%s)", (unsigned)n, esp_err_to_name(err));
+    s_scanning = false;
+    vTaskDelete(NULL);
+}
+
+esp_err_t flora_net_scan(void)
+{
+    if (s_scanning) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_scanning = true;
+    if (xTaskCreate(scan_task, "skan_wifi", 5120, NULL, 3, NULL) != pdPASS) {
+        s_scanning = false;
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
+}

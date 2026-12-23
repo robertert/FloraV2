@@ -1,12 +1,15 @@
 /** Zmiana WiFi robota: bryla i glowica jedna operacja (core/wifi.ts). */
-import { changeWifi, failText, headWifi, netFailText, wifiProblem, type WifiPhase, type WifiResult } from "@flora/core";
+import {
+  changeWifi, failText, headWifi, netFailText, scanWifi, signalText, wifiProblem,
+  type ScanResult, type WifiPhase, type WifiResult,
+} from "@flora/core";
 import { useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import { flora, isOnline, useSnapshot } from "../../../flora";
 import { Icon } from "../../../icons";
 import { useTheme } from "../../../theme";
-import { BackTitle, Btn, Card, Field, Screen, Txt } from "../../../ui";
+import { BackTitle, Btn, Card, Field, Group, Row, Screen, Txt } from "../../../ui";
 
 const STEPS: { id: WifiPhase; label: string }[] = [
   { id: "save", label: "Zapisuję nową sieć w robocie" },
@@ -30,6 +33,39 @@ function summary(r: WifiResult, ssid: string): { good: boolean; title: string; t
     + (r.saved ? "Część danych jest już zapisana, więc spróbuj ponownie przed restartem robota." : "Nic nie zostało zapisane.") };
 }
 
+/** Sieci, ktore widzi robot; ostatni wiersz to reczne wpisanie nazwy. */
+function Networks({ scan, current, onPick, onManual, onRescan }: {
+  scan: ScanResult | null; current?: string; onPick: (ssid: string) => void; onManual: () => void; onRescan: () => void;
+}) {
+  const c = useTheme();
+  const aps = scan?.ok ? scan.aps : [];
+  const note = !scan || (scan.ok && aps.length) ? null
+    : scan.ok ? "Robot nie widzi żadnej sieci 2,4 GHz."
+    : scan.why === "old" ? "Ta wersja oprogramowania robota nie umie szukać sieci. Wpisz nazwę ręcznie albo zaktualizuj robota."
+    : "Nie udało się wyszukać sieci. Robot nie może tego robić podczas jazdy ani aktualizacji.";
+  return (
+    <>
+      <Group title="Sieci w zasięgu robota">
+        {scan ? null : <Row title="Szukam sieci..."><ActivityIndicator color={c.green} /></Row>}
+        {aps.map((a) => (
+          <Pressable key={a.ssid} accessibilityRole="button" accessibilityLabel={a.ssid} disabled={!a.ok} accessibilityState={{ disabled: !a.ok }}
+                     onPress={() => onPick(a.ssid)} style={({ pressed }) => ({ opacity: !a.ok ? 0.45 : pressed ? 0.6 : 1 })}>
+            <Row title={a.ssid} sub={!a.ok ? "Nieobsługiwana: bez hasła albo z innym logowaniem"
+              : signalText(a.rssi) + (a.ssid === current ? ", obecna sieć" : "")}>
+              {a.ok ? <Icon name="right" size={20} color={c.muted} /> : null}
+            </Row>
+          </Pressable>
+        ))}
+        <Pressable accessibilityRole="button" accessibilityLabel="Wpisz nazwę ręcznie" onPress={onManual} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <Row title="Wpisz nazwę ręcznie" sub="Np. gdy sieć jest ukryta" last><Icon name="right" size={20} color={c.muted} /></Row>
+        </Pressable>
+      </Group>
+      {note ? <Txt size={15} color={c.muted}>{note}</Txt> : null}
+      {scan && !(!scan.ok && scan.why === "old") ? <Btn kind="tint" label="Szukaj ponownie" onPress={onRescan} /> : null}
+    </>
+  );
+}
+
 export default function Wifi() {
   const c = useTheme();
   const s = useSnapshot(500);
@@ -39,6 +75,9 @@ export default function Wifi() {
   const [phase, setPhase] = useState<WifiPhase | null>(null);
   const [result, setResult] = useState<WifiResult | null>(null);
   const lock = useRef(false);
+  const [mode, setMode] = useState<"list" | "picked" | "manual">("list");
+  const [scan, setScan] = useState<ScanResult | null>(null);
+  const [round, setRound] = useState(0);
   const net = s.data["net"], head = headWifi(s), online = isOnline(s);
 
   /* Zapis i restart to jedna operacja - wyjscie w srodku zgubiloby wynik. */
@@ -65,6 +104,16 @@ export default function Wifi() {
   const block = !net ? "Robot ma starsze oprogramowanie, które po złym haśle mogłoby zostać bez sieci. Najpierw go zaktualizuj."
     : head === "old" ? "Głowica ma starsze oprogramowanie, które po złym haśle mogłoby zostać bez sieci. Najpierw ją zaktualizuj."
     : null;
+  const listing = online && !block && !phase && !result?.ok && mode === "list";
+  useEffect(() => {
+    if (!listing) return;
+    let live = true;
+    setScan(null);
+    void scanWifi(flora.conn).then((r) => { if (live) setScan(r); });
+    return () => { live = false; };
+  }, [listing, round]);
+  const pick = (name: string, m: typeof mode) => { setSsid(name); setPass(""); setErr(""); setMode(m); };
+
   const at = STEPS.findIndex((x) => x.id === phase);
   const res = result ? summary(result, ssid) : null;
 
@@ -91,14 +140,20 @@ export default function Wifi() {
               {res.text ? <Txt size={15}>{res.text}</Txt> : null}
             </Card>
           ) : net ? <Txt size={15} color={c.muted}>Teraz robot jest w sieci {net.ssid}.</Txt> : null}
-          {block ? <Card><Txt size={15}>{online ? block : "Robot jest offline."}</Txt></Card> : result?.ok ? null : (
+          {!online || block ? <Card><Txt size={15}>{online ? block : "Robot jest offline."}</Txt></Card> : result?.ok ? null
+          : mode === "list" ? (
+            <Networks scan={scan} current={net?.ssid} onPick={(v) => pick(v, "picked")} onManual={() => pick("", "manual")}
+                      onRescan={() => setRound((n) => n + 1)} />
+          ) : (
             <>
-              <Field label="Nazwa sieci" value={ssid} onChangeText={(v) => { setSsid(v); setErr(""); }} />
-              <Field label="Hasło" value={pass} onChangeText={(v) => { setPass(v); setErr(""); }} secureTextEntry
+              {mode === "manual" ? <Field label="Nazwa sieci" value={ssid} onChangeText={(v) => { setSsid(v); setErr(""); }} />
+                : <Group title="Wybrana sieć"><Row title={ssid} last /></Group>}
+              <Field label="Hasło" autoFocus={mode === "picked"} value={pass} onChangeText={(v) => { setPass(v); setErr(""); }} secureTextEntry
                      textContentType="none" autoComplete="off" returnKeyType="go" onSubmitEditing={() => void go()} />
               <Txt size={14} color={c.muted}>Sieć 2,4 GHz z hasłem i dostępem do internetu. Jeśli się nie uda, robot wróci do obecnej.</Txt>
               {err ? <Txt size={15} weight="500" color={c.red}>{err}</Txt> : null}
               <Btn label="Przełącz robota" disabled={!online || !ssid || !pass} onPress={() => void go()} />
+              <Btn kind="tint" label="Wybierz inną sieć" onPress={() => pick("", "list")} />
             </>
           )}
         </>

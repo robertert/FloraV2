@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
-  gestureView, changeWifi, headWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
+  gestureView, changeWifi, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
 
 describe("store", () => {
@@ -365,5 +365,20 @@ describe("zmiana WiFi", () => {
     expect(wifiProblem("ą".repeat(16), "haslo123")).toBeNull();
     for (const [s, p] of [["", "haslo123"], ["ą".repeat(17), "haslo123"], ["dom ", "haslo123"], ["-", "haslo123"], ["dom", "krotkie"], ["dom", "x".repeat(64)], ["dom", "haslo123 "]] as const)
       expect(wifiProblem(s, p)).not.toBeNull();
+  });
+  it("skan: kolejnosc, odrzucone nazwy, stary firmware, brak wyniku", async () => {
+    const conn = (ack: string, scan?: unknown) => {
+      const cbs = new Set<(r: string, t: string) => void>();
+      const say = (r: string, t: string) => { for (const cb of [...cbs]) cb(r, t); };
+      return { connected: true, sendHead: () => {},
+        send: () => { setTimeout(() => { say("ack/wifi_scan", ack); if (scan) say("wifi_scan", JSON.stringify(scan)); }, 0); },
+        onRaw: (cb: (r: string, t: string) => void) => { cbs.add(cb); return () => cbs.delete(cb); } };
+    };
+    const ap = (ssid: string, rssi: number, ok = true) => ({ ssid, rssi, ok });
+    const r = await scanWifi(conn("ok", { aps: [ap("hotel", -40, false), ap("b", -70), ap("a", -50), ap("x ", -30), ap("z\uFFFD", -30)] }), 50, 50);
+    expect(r.ok && r.aps.map((a) => a.ssid)).toEqual(["a", "b", "hotel"]);
+    expect(await scanWifi(conn("ESP_ERR_NOT_SUPPORTED"), 50, 50)).toEqual({ ok: false, why: "old" });
+    expect(await scanWifi(conn("ok", { err: "ESP_FAIL" }), 50, 50)).toEqual({ ok: false, why: "failed" });
+    expect(await scanWifi(conn("ok"), 20, 50)).toEqual({ ok: false, why: "failed" });
   });
 });

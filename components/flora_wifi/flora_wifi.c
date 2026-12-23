@@ -77,6 +77,8 @@ static void notify(void)
     }
 }
 
+static void schedule_retry(void);
+
 static void retry_cb(void *arg)
 {
     if (!s_w.running) {
@@ -86,7 +88,9 @@ static void retry_cb(void *arg)
     notify();
     esp_err_t ret = esp_wifi_connect();
     if (ret != ESP_OK) {
+        /* Np. trwa skan. Bez zdarzenia DISCONNECTED nikt inny nie ponowi. */
         ESP_LOGW(TAG, "esp_wifi_connect: %s", esp_err_to_name(ret));
+        schedule_retry();
     }
 }
 
@@ -270,6 +274,41 @@ esp_err_t flora_wifi_wait_connected(uint32_t timeout_ms)
     if (bits & BIT_CONNECTED) { return ESP_OK; }
     if (bits & BIT_FAILED)    { return ESP_FAIL; }
     return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t flora_wifi_scan(flora_wifi_ap_t *out, size_t cap, size_t *n)
+{
+    ESP_RETURN_ON_FALSE(out && n, ESP_ERR_INVALID_ARG, TAG, "brak bufora");
+    *n = 0;
+    ESP_RETURN_ON_FALSE(s_w.initialized, ESP_ERR_INVALID_STATE, TAG, "nie zainicjalizowano");
+    ESP_RETURN_ON_ERROR(esp_wifi_scan_start(NULL, true), TAG, "skan");
+
+    wifi_ap_record_t r;
+    while (esp_wifi_scan_get_ap_record(&r) == ESP_OK) {
+        const char *ssid = (const char *)r.ssid;
+        if (!ssid[0]) {
+            continue;
+        }
+        /* Mesh i repeatery: ta sama nazwa z wielu nadajnikow. */
+        size_t i = 0;
+        while (i < *n && strcmp(out[i].ssid, ssid) != 0) { i++; }
+        if (i == cap) {
+            continue;
+        }
+        bool ok = r.authmode == WIFI_AUTH_WPA2_PSK || r.authmode == WIFI_AUTH_WPA_WPA2_PSK ||
+                  r.authmode == WIFI_AUTH_WPA3_PSK || r.authmode == WIFI_AUTH_WPA2_WPA3_PSK;
+        if (i == *n) {
+            strlcpy(out[i].ssid, ssid, sizeof out[i].ssid);
+            out[i].rssi = r.rssi;
+            out[i].ok   = ok;
+            (*n)++;
+        } else {
+            if (r.rssi > out[i].rssi) { out[i].rssi = r.rssi; }
+            out[i].ok |= ok;
+        }
+    }
+    esp_wifi_clear_ap_list();
+    return ESP_OK;
 }
 
 bool flora_wifi_is_connected(void)
