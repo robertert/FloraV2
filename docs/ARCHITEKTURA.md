@@ -1509,8 +1509,7 @@ serwera i firmware.
 Aplikacja Vite + React + TypeScript, łącząca się z brokerem przez WebSocket
 (lokalnie `ws://<ip>:9001`, zdalnie `wss://<serwer>/mqtt`). Backendu nie ma.
 Obraz `flora-caddy` buduje ją (razem z testami rdzenia) i serwuje pod
-`/panel/`. Uruchomienie i symulator: `ui/README.md`; plan migracji i apki
-na iPhone'a: `docs/PLAN_PANELU.md`.
+`/panel/`. Uruchomienie i symulator: `ui/README.md`.
 
 - `ui/packages/core` - wspólny rdzeń bez DOM (do użycia też w apce): typy
   payloadów tematów z odnośnikami do plików firmware, store, model mapy,
@@ -1525,7 +1524,9 @@ na iPhone'a: `docs/PLAN_PANELU.md`.
   Komendy ruszające robotem wymagają podwójnego kliknięcia. Układ
   responsywny (telefon).
 - `ui/apps/mobile` - apka na iPhone'a (Expo): stan robota, mapa z jazdą do punktu,
-  jazda ręczna, podlewanie, ustawienia i STOP na każdym ekranie. Opis: `APKA_PROJEKT.md`.
+  jazda ręczna, podlewanie, ustawienia (też WiFi robota) i STOP na każdym ekranie.
+  STOP zatrzymuje napęd i pompkę oraz wyłącza misję i trwające podlewanie, bo samo
+  `cmd/drive stop` ich nie kończy (`core/stop.ts`).
 - `ui/tools/fake-robot.ts` - symulator robota na osobnym brokerze
   (`ui/tools/mosquitto-sim.conf`, porty 18830/19001, prefiks `sim/`), żeby
   udawane dane nie trafiły do telemetrii.

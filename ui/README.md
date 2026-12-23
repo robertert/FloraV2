@@ -1,6 +1,6 @@
 # ui - panel WWW i apka na iPhone'a
 
-Plan i etapy: [`docs/PLAN_PANELU.md`](../docs/PLAN_PANELU.md).
+Co dalej: [`docs/TODO.md`](../docs/TODO.md), pierwsze uruchomienie u klienta.
 
 ```
 packages/core/   wspolny rdzen TS: typy tematow MQTT, store, mapa, kafelki, uwagi, dead-man jazdy

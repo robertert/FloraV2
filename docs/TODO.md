@@ -213,6 +213,33 @@ napedu co 20 ms tylko pyta o werdykt.
 
 Deadman z panelu juz jest.
 
+## Pierwsze uruchomienie u klienta (BLE, reset)
+
+Klient podaje tylko swoje WiFi. Adres serwera jest w kodzie, a login i haslo
+sa osobne dla kazdego robota i wgrane na produkcji: jedno wspolne haslo
+wyciagniete z jednego egzemplarza otwieraloby wszystkie. Kolejnosc:
+
+1. **Numer seryjny zamiast `robot1`** w temacie, loginie i `client_id`
+   (firmware, `ui/packages/core`, ACL, OTA, Telegraf).
+2. **Partycja NVS `factory`** (numer, hasla, kod parowania) i skrypt
+   produkcyjny z naklejka QR. Wymaga jednego flashowania kablem.
+3. **Migracja obecnego robota:** najpierw wydanie, ktore zapisuje do NVS
+   biezace WiFi, dopiero nastepne usuwa siec wkompilowana. Inaczej robot
+   straci siec po aktualizacji. Broker na Macu zostaje tylko w buildzie dev.
+4. **Przycisk BOOT (GPIO0)**, trzymany podczas pracy, nie przy wlaczaniu:
+   3-10 s = konfiguracja przez 10 min, ponad 10 s = reset (najpierw stop
+   napedu i pompki). Reset kasuje WiFi, przestrzen `auto`, mape palikow,
+   poze, wspolrzedne i `spool`; zostaja kalibracje i `factory`. Kasowac po
+   kluczach: mapa i poza leza w `calib` razem z kalibracjami.
+5. **BLE** (`espressif/network_provisioning`), wlaczone bez WiFi, po 2 min
+   bez polaczenia albo z przycisku. Najpierw sprawdzic RAM razem z TLS
+   i biblioteke dla React Native. Glowica dostaje WiFi od bryly po UART
+   (nowa wiadomosc `FLORA_MSG_NET_CFG`).
+6. **Apka:** skan naklejki, wybor sieci, przejscie na MQTT.
+
+Przed odsprzedaza robota trzeba zmienic haslo na serwerze, bo poprzedni
+wlasciciel ma je w telefonie.
+
 ## Opcjonalne (nie krytyczne)
 
 Polecana kolejnosc: nagrywanie/odtwarzanie -> testy w CI -> DLI.
@@ -239,12 +266,6 @@ Polecana kolejnosc: nagrywanie/odtwarzanie -> testy w CI -> DLI.
   `flora_ground` przy kazdym pushu.
 - **Zrzut przyczyny awarii** - coredump do flash, po restarcie skrot na
   MQTT (zadanie, adres, backtrace).
-
-- **Panel jako aplikacja + apka na iPhone'a** - plan w
-  [`PLAN_PANELU.md`](PLAN_PANELU.md): wspolny rdzen TS (`ui/packages/core`),
-  panel WWW w React (`ui/apps/panel`) zamiast `tools/dashboard/index.html`,
-  apka Expo na iPhone'a (status, jazda, konfiguracja WiFi; BLE na bryle tylko
-  do konfiguracji i statusu, gdy brak sieci). Etapy 1-6, zaczac od etapu 1.
 
 ### Funkcje "doniczkowe"
 - **Powiadomienia** - alerty Grafany albo bot Telegram: malo wody, niska
