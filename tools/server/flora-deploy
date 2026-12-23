@@ -12,6 +12,7 @@
 #   flora-deploy v1.1.0                  recznie: powrot do starszej wersji
 #   flora-deploy "ota hub-v1.2.0" < hub.bin   CI: firmware bryly dla OTA
 #   flora-deploy "ota head-v1.2.0" < node.bin CI: firmware glowicy dla OTA
+#   flora-deploy "ota cam-v1.2.0" < cam.bin   CI: firmware modulu kamery dla OTA
 #
 # CI loguje sie kluczem, ktory w authorized_keys uzytkownika "deploy" ma
 # wymuszona komende (patrz README), wiec moze uruchomic TYLKO ten skrypt,
@@ -26,14 +27,14 @@ DIR="${FLORA_DEPLOY_DIR:-/opt/flora/tools/server}"
 ALLOWED="docker-compose.yml setup.sh renew-certs.sh robot.sh"
 
 # ================= OTA: firmware bryly i glowicy =================
-# Plik z CI ladujemy do data/ota/<jednostka> (hub albo head, wg prefiksu
+# Plik z CI ladujemy do data/ota/<jednostka> (hub, head albo cam, wg prefiksu
 # wersji), skad serwuje go Caddy (z loginem robota).
 # Sume i rozmiar liczymy TUTAJ, nie bierzemy z CI: robot porownuje z nimi
 # to, co pobral, wiec musza opisywac plik, ktory faktycznie lezy na serwerze.
 OTA_MAX_BYTES=$((3 * 1024 * 1024))   # rozmiar slotu w hub/ i node/partitions.csv
 OTA_KEEP=5                           # tyle ostatnich wersji zostaje
 
-if [[ "${*:-}" =~ ^ota\ ((hub|head)-v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+if [[ "${*:-}" =~ ^ota\ ((hub|head|cam)-v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
     VER="${BASH_REMATCH[1]}"
     UNIT="${BASH_REMATCH[2]}"
     OTA="$DIR/data/ota/$UNIT"
@@ -117,7 +118,7 @@ cd "$DIR"
 # Uzupelnienia .env dla serwerow postawionych starszym setup.sh - inaczej
 # nowa wersja stacku nie wstanie i test zdrowia cofnalby wdrozenie.
 # Logika jak w setup.sh: skrot hasla robota dla /ota/ w Caddym.
-mkdir -p data/ota/hub data/ota/head
+mkdir -p data/ota/hub data/ota/head data/ota/cam
 # Pusty skrot liczy sie jak brak - Caddy z pustym nie wstanie.
 if ! grep -q "^OTA_PASS_HASH='..*'" .env; then
     robot_pass=$(sed -n 's/^MQTT_PASS_ROBOT=//p' .env)

@@ -34,6 +34,8 @@ DEFAULT_MEASUREMENTS = [
     "sun", "weather", "temp", "obstacles", "spool", "ota", "sys", "mast",
     # kalibracje i diagnostyka
     "mag_cal", "level_cal", "track_cal", "wheel_cal", "boot", "log",
+    # modul kamery przeszkod (head/...), gdy ma wlaczone WiFi
+    "cam", "camlog", "camboot", "camsys", "camota",
 ]
 
 

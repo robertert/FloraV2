@@ -93,8 +93,8 @@
  * sie WPROST PROPORCJONALNIE do h. Blad wysokosci przeklada sie jeden do
  * jednego na blad odleglosci - zmierz miarka, nie szacuj.
  *
- * Tagcam nie ma sieci, wiec zmiana wymaga przeflashowania (dawniej na
- * glowicy szlo przez http://<ip>/height i NVS).
+ * To wartosc domyslna. Bez flashowania: camcmd/config/cam_h_mm (NVS)
+ * i restart modulu, patrz tagcam/main/cam_net.h.
  */
 #define FLORA_CAM_HEIGHT_MM 0
 

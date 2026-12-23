@@ -30,6 +30,7 @@
 #include "bringup_cam.h"
 #include "bringup_head.h"
 #include "bringup_link.h"
+#include "head_camnet.h"
 #include "head_cmd.h"
 #include "head_fusion.h"
 #include "head_links.h"
@@ -127,6 +128,7 @@ static void start_task(void *arg)
         vTaskDelete(NULL);
     }
     head_cmd_register(head_link_down());
+    head_camnet_start();
 
     /* 3. Test rozruchowy czujnikow. Inicjalizuje je i zwraca uchwyty,
      *    wiec petla dostaje dokladnie te, ktore test sprawdzil. */

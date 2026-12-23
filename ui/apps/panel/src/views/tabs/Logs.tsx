@@ -19,6 +19,7 @@ export function LogsTab() {
               <option value="">bryla + glowica</option>
               <option value="bryla">tylko bryla</option>
               <option value="glowica">tylko glowica</option>
+              <option value="kamera">tylko modul kamery</option>
             </select>
             <button className="small" onClick={() => flora.store.setState({ logs: [] })}>wyczysc</button>
           </span>

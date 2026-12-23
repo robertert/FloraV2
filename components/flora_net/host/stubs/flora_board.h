@@ -12,4 +12,5 @@
 #define FLORA_NVS_MQTT_USER "mqtt_user"
 #define FLORA_NVS_MQTT_PASS "mqtt_pass"
 #define FLORA_NVS_LOGIN_OWNER "login_owner"
+#define FLORA_NVS_SERIAL "serial"
 #define FLORA_NVS_BLE_PASS "ble_pass"

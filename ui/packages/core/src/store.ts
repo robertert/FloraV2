@@ -2,7 +2,7 @@ import { createStore } from "zustand/vanilla";
 import type { LogLine, TopicData } from "./topics";
 
 export type ConnState = "disconnected" | "connecting" | "connected";
-export type LogSource = "bryla" | "glowica";
+export type LogSource = "bryla" | "glowica" | "kamera";
 
 export interface AckInfo { cmd: string; text: string; head: boolean; ok: boolean; t: number }
 export interface LogEntry { id: number; t: number; src: LogSource; line: LogLine }
@@ -15,6 +15,8 @@ export interface RobotState {
   status?: string;
   /** Temat "headstatus" - wlasne polaczenie glowicy z brokerem. */
   headStatus?: string;
+  /** Temat "camstatus" - WiFi modulu kamery przeszkod, wlaczane na zadanie. */
+  camStatus?: string;
   /** Ostatni payload kazdego tematu JSON. */
   data: TopicData;
   /** Temat -> czas odbioru [ms]. */
@@ -40,14 +42,18 @@ let logId = 0;
 export function applyMessage(s: RobotState, rel: string, text: string, now: number): Partial<RobotState> | null {
   if (rel === "status") return { status: text };
   if (rel === "headstatus") return { headStatus: text };
+  if (rel === "camstatus") return { camStatus: text };
 
-  if (rel === "tele/log" || rel === "head/log") {
+  if (rel === "tele/log" || rel === "head/log" || rel === "head/camlog") {
     let line: LogLine;
     try { line = JSON.parse(text) as LogLine; } catch { return null; }
-    const entry: LogEntry = { id: ++logId, t: now, src: rel === "head/log" ? "glowica" : "bryla", line };
+    const entry: LogEntry = { id: ++logId, t: now, src: rel === "head/log" ? "glowica" : rel === "head/camlog" ? "kamera" : "bryla", line };
     return { logs: [entry, ...s.logs].slice(0, LOG_MAX) };
   }
 
+  if (rel.startsWith("camack/")) {
+    return { lastAck: { cmd: "kamera " + rel.slice(7), text, head: true, ok: text === "ok", t: now } };
+  }
   if (rel.startsWith("ack/") || rel.startsWith("headack/")) {
     const head = rel.startsWith("headack/");
     return { lastAck: { cmd: rel.slice(head ? 8 : 4), text, head, ok: text === "ok", t: now } };

@@ -18,8 +18,8 @@
  * glowice: jazda i ustalanie pozycji). Poza tym jest deinicjalizowana -
  * XCLK wylaczony, czujnik nie grzeje sie i nie ciagnie pradu.
  *
- * Bez WiFi i bez podgladu obrazu: do wycelowania kamery i zbierania klatek
- * trzeba chwilowo wpiac ja z powrotem w glowice (bringup_cam.c).
+ * WiFi jest zwykle wylaczone; wlacza je na chwile headcmd/cam_wifi - wtedy
+ * dzialaja logi przez MQTT, podglad obrazu i OTA (cam_net.h).
  */
 #include <inttypes.h>
 #include <stdbool.h>
@@ -35,6 +35,7 @@
 #include "esp_sleep.h"
 #include "esp_timer.h"
 
+#include "cam_net.h"
 #include "flora_cam_board.h"
 #include "flora_camera.h"
 #include "flora_ground.h"
@@ -49,6 +50,7 @@ static void on_link_state(bool up, void *ctx)
 {
     ESP_LOGI(TAG, "lacze do glowicy %s", up ? "nawiazane" : "zerwane");
     if (up) {
+        cam_net_head_seen();
         /* Glowica (albo bryla) musi wiedziec, z czym rozmawia i od kiedy. */
         flora_hello_t hello = {
             .msgs_version    = FLORA_MSGS_VERSION,
@@ -82,14 +84,20 @@ static void on_cmd(uint8_t type, const void *payload, uint8_t len, void *ctx)
     if (c->code == FLORA_CMD_SET_CAMERAS) {
         s_cams    = c->arg;
         s_cams_us = esp_timer_get_time();
+    } else if (c->code == FLORA_CMD_CAM_WIFI) {
+        cam_net_request(c->arg);
     }
 }
 
-static bool wanted(void)
+bool cam_main_cams_wanted(void)
 {
     return (s_cams & FLORA_CAMS_OBSTACLES) &&
            esp_timer_get_time() - s_cams_us < (int64_t)FLORA_CAMS_TIMEOUT_MS * 1000;
 }
+
+bool cam_main_camera_ok(void) { return s_camera_ok; }
+
+static bool wanted(void) { return cam_main_cams_wanted() || cam_net_preview_wanted(); }
 
 /** Co ile wysylamy CAM_STATUS. Musi byc wyraznie krotsze niz peer_timeout
  *  lacza (1 s), bo flora_link nie ma wlasnego heartbeatu. */
@@ -157,7 +165,7 @@ static bool doze_once(void)
 static void doze(void)
 {
     /* Komputer na USB: sen zrywalby konsole i utrudnial wgrywanie. */
-    if (usb_serial_jtag_is_connected() ||
+    if (usb_serial_jtag_is_connected() || cam_net_on() ||
         esp_timer_get_time() < AWAKE_AFTER_BOOT_MS * 1000LL) {
         vTaskDelay(pdMS_TO_TICKS(100));
         return;
@@ -165,7 +173,7 @@ static void doze(void)
     s_dozing = true;
     vTaskDelay(pdMS_TO_TICKS(10));             /* status_task konczy wysylke */
     bool by_rx = false;
-    while (!by_rx && !wanted()) {
+    while (!by_rx && !wanted() && !cam_net_on()) {
         send_status();
         by_rx = doze_once();
     }
@@ -228,6 +236,9 @@ static void obstacles_task(void *arg)
         const int r = flora_ground_process(fr.data, &res);
         const int64_t t_done = esp_timer_get_time();
         const uint32_t ts_us = (uint32_t)fr.timestamp_us;
+        if (r == 0) {
+            cam_net_preview_put(fr.data, fr.len, &res);
+        }
         flora_camera_release(&fr);
 
         if (r != 0) {
@@ -332,6 +343,7 @@ static esp_err_t camera_up(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "doniczka-robot, modul kamery przeszkod");
+    cam_net_early();
 
     flora_link_cfg_t cfg = FLORA_LINK_DEFAULT_CFG();
     cfg.name          = "glowica";
@@ -349,6 +361,7 @@ void app_main(void)
         return;
     }
     flora_link_on(s_link, FLORA_MSG_CMD, on_cmd, NULL);
+    cam_net_start(s_link);
     xTaskCreate(status_task, "status", 3072, NULL, 5, NULL);
 
     /* Kamera i detektor. Brak ktoregokolwiek nie blokuje lacza - glowica
@@ -364,11 +377,11 @@ void app_main(void)
     }
 
     flora_ground_cfg_t gcfg = FLORA_GROUND_DEFAULT_CFG();
-    gcfg.cam_height_mm = (float)FLORA_CAM_HEIGHT_MM;
+    gcfg.cam_height_mm = (float)cam_net_height_mm();
     if (gcfg.cam_height_mm <= 0.0f) {
         ESP_LOGW(TAG, "WYSOKOSC KAMERY NIE JEST ZNANA - sektory pojada jako");
         ESP_LOGW(TAG, "nieznane zamiast w centymetrach, czyli bryla ich nie uzyje.");
-        ESP_LOGW(TAG, "Zmierz miarka i wpisz w FLORA_CAM_HEIGHT_MM (flora_cam_board.h).");
+        ESP_LOGW(TAG, "Zmierz miarka i ustaw camcmd/config/cam_h_mm, potem restart.");
     }
 
     const size_t need = flora_ground_arena_size(&gcfg);

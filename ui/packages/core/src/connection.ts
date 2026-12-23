@@ -86,6 +86,11 @@ export class FloraConnection {
     if (this.client?.connected) this.client.publish(this.base + "/headcmd/" + cmd, String(payload));
   }
 
+  /** Komenda do modulu kamery przeszkod: camcmd/<nazwa>. Dziala, gdy ma wlaczone WiFi. */
+  sendCam(cmd: string, payload: string | number = ""): void {
+    if (this.client?.connected) this.client.publish(this.base + "/camcmd/" + cmd, String(payload));
+  }
+
   /** Kazda surowa wiadomosc (log surowy w zakladce Logi). */
   onRaw(cb: (rel: string, text: string) => void): () => void {
     this.rawListeners.add(cb);

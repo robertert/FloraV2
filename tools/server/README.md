@@ -191,6 +191,10 @@ Glowica ma to samo pod wlasna nazwa: tag `head-v1.2.0` ->
 komenda `headcmd/ota`. Glowica laczy sie z brokerem jako ten sam uzytkownik
 `robot1` z innym identyfikatorem klienta, wiec ACL i hasla bez zmian.
 
+Modul kamery przeszkod tak samo: tag `cam-v1.2.0` -> `.github/workflows/cam.yml`
+-> `data/ota/cam/`. Najpierw `headcmd/cam_wifi 600` (WiFi modulu jest zwykle
+wylaczone), potem `camcmd/ota latest`.
+
 **Jednorazowo po zmianie flora-deploy** (CI celowo go nie aktualizuje, bo
 dziala jako root):
 ```sh

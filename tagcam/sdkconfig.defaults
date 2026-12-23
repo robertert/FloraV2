@@ -5,10 +5,17 @@ CONFIG_IDF_TARGET="esp32s3"
 # i uzywa mniejszego - czyli marnuje 14 MB.
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 
-# Domyslna partycja aplikacji ma 1 MB i przy samym stosie sieciowym
-# (lwIP, supplicant, mbedTLS) zostaje z niej 10% wolnego. Po dolozeniu BLE
-# albo kamery zabraklo by miejsca. Ten uklad daje 1500 kB.
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+# Tablica partycji wspolna z glowica: dwa sloty po 3 MB pod OTA. Zmiana
+# tablicy = flashowanie kablem.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../node/partitions.csv"
+
+# Nowa wersja po OTA startuje "na probe" i wraca do starej, jesli sie nie
+# polaczy (flora_ota).
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
 
 # PSRAM: plytki to warianty N16R8, czyli 8 MB pamieci w trybie oktalnym.
 # Bez tego nie zmiesci sie bufor klatki kamery (320x240 szarosci to 76,8 kB
@@ -20,3 +27,8 @@ CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
+
+# Pamiec wewnetrzna dla WiFi i kamery, bufory TLS w PSRAM - uzasadnienie
+# w node/sdkconfig.defaults.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=65536

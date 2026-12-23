@@ -4,6 +4,14 @@ cmake_minimum_required(VERSION 3.22)
 # ustawione PRZED include(project.cmake), inaczej nie zostana znalezione.
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../components")
 
+# Wersja z tagu cam-vX.Y.Z (bez niego skrot commita), jak w node/CMakeLists.txt.
+execute_process(
+    COMMAND git describe --tags --match "cam-v*" --always --dirty
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+    OUTPUT_VARIABLE PROJECT_VER
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(tagcam)
 

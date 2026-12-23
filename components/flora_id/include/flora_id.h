@@ -39,6 +39,13 @@ void flora_id_init(void);
 const flora_id_t *flora_id(void);
 
 /**
+ * Numer i haslo otrzymane od innej plytki robota (modul kamery nie ma partycji
+ * z produkcji). Zapis do NVS tylko przy zmianie. Baza tematow zmienia sie od
+ * razu, wiec wolac przed startem sieci. Plytka z partycja je ignoruje.
+ */
+void flora_id_adopt(const char *serial, const char *pass);
+
+/**
  * Login i haslo do serwera, ktorych robot ma uzyc: ustawione zdalnie
  * (config/mqtt_user, mqtt_pass), a bez nich te z produkcji.
  */

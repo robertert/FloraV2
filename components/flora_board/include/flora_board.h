@@ -282,6 +282,7 @@
  * z produkcji (flora_id_login). Ustawiane zdalnie: cmd/config/mqtt_user, mqtt_pass. */
 #define FLORA_NVS_MQTT_USER "mqtt_user"
 #define FLORA_NVS_MQTT_PASS "mqtt_pass"
+#define FLORA_NVS_SERIAL "serial"           /**< numer od glowicy; tylko plytka bez partycji fctry */
 #define FLORA_NVS_LOGIN_OWNER "login_owner" /**< numer seryjny, do ktorego nalezy powyzszy login */
 #define FLORA_NVS_BLE_PASS "ble_pass" /**< kod parowania Bluetooth zamiast tego z produkcji */
 

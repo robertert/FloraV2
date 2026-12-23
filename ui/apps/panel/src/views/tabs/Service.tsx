@@ -101,6 +101,43 @@ function HeadSettings() {
   );
 }
 
+function CamService() {
+  const online = useRobot((s) => s.camStatus === "online");
+  const [ver, setVer] = useState("");
+  const [mm, setMm] = useState("");
+  const [lvl, setLvl] = useState("");
+  return (
+    <Card title="Modul kamery" topic="head/camota" kind="state">
+      <OtaProgress topic="head/camota" />
+      <div className="row">
+        <span className={online ? "ok" : "muted"}>WiFi modulu: {online ? "polaczone" : "wylaczone"}</span>
+        <button onClick={() => flora.conn.sendHead("cam_wifi", 1800)}>wlacz na 30 min</button>
+        <button onClick={() => flora.conn.sendHead("cam_wifi", 0)}>wylacz</button>
+      </div>
+      <div className="row"><ArmedButton danger={false} label="aktualizuj modul do najnowszej"
+        onConfirm={() => flora.conn.sendCam("ota", "latest")} /></div>
+      <div className="row">
+        <input value={ver} onChange={(e) => setVer(e.target.value)} placeholder="cam-v1.2.0" style={{ width: 120 }} autoComplete="off" />
+        <ArmedButton danger={false} label="zainstaluj" onConfirm={() => {
+          const v = ver.trim();
+          if (/^cam-v\d+\.\d+\.\d+$/.test(v)) flora.conn.sendCam("ota", v);
+          else localError("ota: zly format wersji, np. cam-v1.2.0");
+        }} />
+      </div>
+      <div className="row">
+        <input value={mm} onChange={(e) => setMm(e.target.value)} placeholder="wysokosc mm" style={{ width: 120 }} autoComplete="off" />
+        <button onClick={() => { if (/^\d+$/.test(mm.trim())) flora.conn.sendCam("config/cam_h_mm", mm.trim()); }}>zapisz wysokosc kamery</button>
+      </div>
+      <div className="row">
+        <input value={lvl} onChange={(e) => setLvl(e.target.value)} placeholder="przeszkody I" style={{ width: 120 }} autoComplete="off" />
+        <button onClick={() => { if (/^\S+ [EWIDV]$/.test(lvl.trim())) flora.conn.sendCam("log", lvl.trim()); }}>poziom logow</button>
+        <ArmedButton label="restart modulu" onConfirm={() => flora.conn.sendCam("reboot", "1")} />
+      </div>
+      <p className="note">Najpierw wlacz WiFi i poczekaj ok. 20 s. Adres podgladu obrazu jest w Logach. Wysokosc dziala po restarcie modulu.</p>
+    </Card>
+  );
+}
+
 export function ServiceTab() {
   const boot = useRobot((s) => s.data["tele/boot"]);
   return (
@@ -113,6 +150,9 @@ export function ServiceTab() {
       <Ota head />
       <HeadSettings />
       <Card title="Start glowicy" topic="head/boot" kind="state" />
+      <div className="subhead">Modul kamery przeszkod <span className="muted">WiFi wlaczane na zadanie przez glowice, komendy camcmd/*</span></div>
+      <CamService />
+      <Card title="Start modulu" topic="head/camboot" kind="state" />
     </div>
   );
 }

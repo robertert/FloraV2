@@ -62,6 +62,7 @@ typedef enum {
     FLORA_MSG_CMD         = 0x20,  /**< flora_cmd_t, wymaga potwierdzenia */
     FLORA_MSG_TIME_SYNC   = 0x21,  /**< flora_time_sync_t */
     FLORA_MSG_WIFI        = 0x22,  /**< flora_wifi_msg_t, wymaga potwierdzenia */
+    FLORA_MSG_ROBOT       = 0x23,  /**< flora_robot_msg_t, glowica -> modul kamery, z potwierdzeniem */
 } flora_msg_type_t;
 
 /** Bity mapy obecnosci czujnikow w HELLO i HEAD_STATUS. */
@@ -315,6 +316,9 @@ typedef enum {
      *  niewazna po FLORA_CAMS_TIMEOUT_MS ciszy i usypia kamery. Glowica
      *  przekazuje komende modulowi kamery przeszkod. */
     FLORA_CMD_SET_CAMERAS     = 0x08,
+    /** Glowica -> modul kamery przeszkod: WiFi modulu na arg sekund (logi,
+     *  podglad, OTA), 0 = wylacz. */
+    FLORA_CMD_CAM_WIFI        = 0x09,
 } flora_cmd_code_t;
 
 #define FLORA_CAMS_OBSTACLES  (1u << 0)  /**< modul kamery przeszkod */
@@ -345,6 +349,16 @@ typedef struct __attribute__((packed)) {
     char pass[64];
 } flora_wifi_msg_t;
 
+/**
+ * Kim jest robot: numer seryjny (zarazem login) i haslo do serwera. Modul
+ * kamery nie ma partycji z produkcji, wiec dostaje je od glowicy po kablu.
+ * Napisy dopelnione zerami, jak wyzej.
+ */
+typedef struct __attribute__((packed)) {
+    char serial[20];
+    char pass[64];
+} flora_robot_msg_t;
+
 /* ================= STRAZNICY ROZMIARU ================= */
 /*
  * Zmiana ukladu wywali kompilacje tutaj, zamiast objawic sie smieciami
@@ -359,6 +373,7 @@ _Static_assert(sizeof(flora_head_status_t) ==  8, "flora_head_status_t: podbij F
 _Static_assert(sizeof(flora_cmd_t)         ==  6, "flora_cmd_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_time_sync_t)   ==  4, "flora_time_sync_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_wifi_msg_t)    == 96, "flora_wifi_msg_t: podbij FLORA_MSGS_VERSION");
+_Static_assert(sizeof(flora_robot_msg_t)   == 84, "flora_robot_msg_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_obstacles_t)   == 24, "flora_obstacles_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_tag_t)         ==  8, "flora_tag_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_tags_t)        == 40, "flora_tags_t: podbij FLORA_MSGS_VERSION");
@@ -390,6 +405,7 @@ static inline int flora_msgs_payload_size(uint8_t type)
         case FLORA_MSG_CMD:         return (int)sizeof(flora_cmd_t);
         case FLORA_MSG_TIME_SYNC:   return (int)sizeof(flora_time_sync_t);
         case FLORA_MSG_WIFI:        return (int)sizeof(flora_wifi_msg_t);
+        case FLORA_MSG_ROBOT:       return (int)sizeof(flora_robot_msg_t);
         case FLORA_MSG_OBSTACLES:   return (int)sizeof(flora_obstacles_t);
         case FLORA_MSG_TAGS:        return (int)sizeof(flora_tags_t);
         case FLORA_MSG_CAM_STATUS:  return (int)sizeof(flora_cam_status_t);

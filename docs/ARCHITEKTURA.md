@@ -1486,7 +1486,17 @@ przez OTA.
 
 Jedyne, czego nie da się naprawić zdalnie, to wersja, która nie umie się
 połączyć - stąd kryterium potwierdzenia. Głowica działa tak samo z tagami
-`head-v...`. Tagcam nie ma OTA (brak sieci).
+`head-v...`, a moduł kamery przeszkód z tagami `cam-v...`.
+
+**Moduł kamery** (`tagcam/main/cam_net.c`) ma WiFi tylko na żądanie, żeby nie
+tracić oszczędności z lekkiego snu: `headcmd/cam_wifi <s>` (60-3600, `0` wyłącza),
+a głowica przekazuje to po kablu razem z siecią i loginem (`FLORA_MSG_WIFI`,
+`FLORA_MSG_ROBOT`). WiFi rusza też samo, gdy nowa wersja czeka na potwierdzenie
+albo głowica milczy minutę od startu modułu. Po czasie moduł restartuje się bez
+sieci. Tematy: `camstatus`, `head/camlog`, `head/camboot`, `head/camsys`,
+`head/camota`; komendy `camcmd/<x>` (`log`, `reboot`, `ota`, `wifi`,
+`config/cam_h_mm`) z odpowiedzią na `camack/<x>`. Podgląd obrazu i sektorów:
+`http://<adres>/`, adres jest w logu modułu.
 
 ---
 
@@ -1759,7 +1769,6 @@ Moc WiFi w `hub/sdkconfig`,
   zmienia się o ok. 0,3 V - do zastąpienia licznikiem kulombów,
 - **stan misji w RAM** ginie przy głębokim śnie,
 - **odometria** dryfuje z masą robota (zbiornik się opróżnia),
-- **tagcam bez OTA**, wysokość obiektywu wymaga flashowania,
 - **RST multipleksera** niepodłączony na PCB głowicy.
 
 ### 17.4 Dalszy rozwój (`docs/TODO.md`)

@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 
 #include "head_remote.h"
+#include "head_camnet.h"
 #include "flora_board.h"
 #include "flora_diag.h"
 #include "flora_id.h"
@@ -115,6 +116,7 @@ static void on_cmd(const char *topic, size_t topic_len,
     if      (strcmp(cmd, "log") == 0)         { err = flora_diag_set_level(arg); }
     else if (strcmp(cmd, "reboot") == 0)      { err = cmd_reboot(); }
     else if (strcmp(cmd, "ota") == 0)         { err = flora_ota_start(arg); }
+    else if (strcmp(cmd, "cam_wifi") == 0)    { err = head_camnet_cmd(arg); }
     else if (strncmp(cmd, "config/", 7) == 0) { err = cmd_config(cmd + 7, arg); }
     else                                      { err = ESP_ERR_NOT_SUPPORTED; }
 

@@ -213,6 +213,7 @@ export interface TopicMap {
   "config_cal": ConfigCal;
   "tele/ota": OtaStatus;
   "head/ota": OtaStatus;
+  "head/camota": OtaStatus;
   "net": NetReport;
   "headnet": NetReport;
   "wifi_scan": WifiScan;
