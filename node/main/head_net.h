@@ -10,6 +10,7 @@
 #pragma once
 
 #include "esp_err.h"
+#include "flora_msgs.h"
 
 /**
  * Wolac zaraz po NVS: podpina przechwytywanie logow (linie z rozruchu
@@ -24,3 +25,10 @@ void head_net_early(void);
  * FLORA_HEAD_NET_DEFAULT = 0.
  */
 esp_err_t head_net_start(void);
+
+/**
+ * Siec od bryly (FLORA_MSG_WIFI). Nie blokuje: gdy to inna siec niz obecna,
+ * osobne zadanie przechodzi na nia po starcie sieci i poza OTA. Nieudana
+ * proba wraca do poprzedniej sieci i do restartu nie jest powtarzana.
+ */
+void head_net_apply(const flora_wifi_msg_t *m);

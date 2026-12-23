@@ -3,6 +3,7 @@
 #include "head_cmd.h"
 #include "head_links.h"
 #include "head_math.h"
+#include "head_net.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
@@ -147,8 +148,16 @@ static void on_time_sync(uint8_t type, const void *payload, uint8_t len, void *c
     s_time_synced     = true;
 }
 
+static void on_wifi(uint8_t type, const void *payload, uint8_t len, void *ctx)
+{
+    if (len == sizeof(flora_wifi_msg_t)) {
+        head_net_apply(payload);
+    }
+}
+
 void head_cmd_register(flora_link_handle_t down)
 {
+    flora_link_on(down, FLORA_MSG_WIFI, on_wifi, NULL);
     flora_link_on(down, FLORA_MSG_CMD, on_cmd, NULL);
     flora_link_on(down, FLORA_MSG_TIME_SYNC, on_time_sync, NULL);
 }

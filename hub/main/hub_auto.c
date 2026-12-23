@@ -9,6 +9,7 @@
 #include "hub_auto.h"
 #include "hub_mission.h"
 #include "hub_pilot.h"
+#include "hub_headwifi.h"
 #include "hub_power.h"
 #include "hub_safety.h"
 #include "hub_water.h"
@@ -23,6 +24,7 @@ static void auto_task(void *arg)
         hub_power_tick();
         hub_water_tick();
         hub_mission_tick();
+        hub_headwifi_tick();
     }
 }
 

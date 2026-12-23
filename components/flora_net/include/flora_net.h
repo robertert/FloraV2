@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "esp_err.h"
 #include "flora_wifi.h"
 
@@ -40,10 +41,19 @@ typedef struct {
     bool configured;    /**< WiFi ktos ustawil (jest w NVS), a nie tylko domyslne */
     bool wifi;
     bool server;
+    uint32_t id;        /**< zmienia sie przy kazdym starcie i zmianie sieci */
     char ssid[33];      /**< siec biezaca, bezpieczna do wstawienia w JSON */
 } flora_net_info_t;
 
 void flora_net_get_info(flora_net_info_t *out);
+
+/**
+ * @brief Biezaca siec, jesli to ta zapisana w NVS.
+ *
+ * @return false, gdy robot jest w sieci zapasowej albo ustawienia zmieniono,
+ *         ale jeszcze nie sprawdzono (czekaja na restart)
+ */
+bool flora_net_saved(char ssid[33], char pass[65]);
 
 /**
  * @brief Przelacza na inna siec bez restartu. BLOKUJE do ok. 25 s.

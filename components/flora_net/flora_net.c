@@ -403,7 +403,20 @@ void flora_net_get_info(flora_net_info_t *out)
     out->configured = s_configured;
     out->wifi       = flora_wifi_is_connected();
     out->server     = flora_mqtt_is_connected();
+    out->id         = s_rep.id;
     strcpy(out->ssid, s_rep.ssid);
+}
+
+bool flora_net_saved(char ssid[33], char pass[65])
+{
+    flora_store_t h;
+    if (!s_ready || flora_store_open(FLORA_NVS_NS_NET, &h) != ESP_OK) {
+        return false;
+    }
+    flora_store_get_str(h, FLORA_NVS_WIFI_SSID, ssid, 33, "");
+    flora_store_get_str(h, FLORA_NVS_WIFI_PASS, pass, 65, "");
+    flora_store_close(h);
+    return ssid[0] && strcmp(ssid, s_ssid) == 0 && strcmp(pass, s_pass) == 0;
 }
 
 esp_err_t flora_net_join(const char *ssid, const char *pass, const char **fail)

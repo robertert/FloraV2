@@ -61,6 +61,7 @@ typedef enum {
     /* --- bryla -> glowica --- */
     FLORA_MSG_CMD         = 0x20,  /**< flora_cmd_t, wymaga potwierdzenia */
     FLORA_MSG_TIME_SYNC   = 0x21,  /**< flora_time_sync_t */
+    FLORA_MSG_WIFI        = 0x22,  /**< flora_wifi_msg_t, wymaga potwierdzenia */
 } flora_msg_type_t;
 
 /** Bity mapy obecnosci czujnikow w HELLO i HEAD_STATUS. */
@@ -330,6 +331,19 @@ typedef struct __attribute__((packed)) {
     uint32_t bottom_us;      /**< zegar bryly, do powiazania osi czasu */
 } flora_time_sync_t;
 
+/**
+ * Siec WiFi, w ktorej bryla dziala - glowica przechodzi na te sama.
+ *
+ * Bryla wysyla ja po kazdym podniesieniu lacza i po zmianie sieci, zawsze
+ * dopiero, gdy sama ma przez nia serwer. Napisy dopelnione zerami; pelne
+ * 32 i 64 znaki sa BEZ zera na koncu. Nowy typ, a nie zmiana ukladu, wiec
+ * bez podbijania FLORA_MSGS_VERSION: starsza glowica go odrzuca i dziala dalej.
+ */
+typedef struct __attribute__((packed)) {
+    char ssid[32];
+    char pass[64];
+} flora_wifi_msg_t;
+
 /* ================= STRAZNICY ROZMIARU ================= */
 /*
  * Zmiana ukladu wywali kompilacje tutaj, zamiast objawic sie smieciami
@@ -343,6 +357,7 @@ _Static_assert(sizeof(flora_weather_t)     == 16, "flora_weather_t: podbij FLORA
 _Static_assert(sizeof(flora_head_status_t) ==  8, "flora_head_status_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_cmd_t)         ==  6, "flora_cmd_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_time_sync_t)   ==  4, "flora_time_sync_t: podbij FLORA_MSGS_VERSION");
+_Static_assert(sizeof(flora_wifi_msg_t)    == 96, "flora_wifi_msg_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_obstacles_t)   == 24, "flora_obstacles_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_tag_t)         ==  8, "flora_tag_t: podbij FLORA_MSGS_VERSION");
 _Static_assert(sizeof(flora_tags_t)        == 40, "flora_tags_t: podbij FLORA_MSGS_VERSION");
@@ -373,6 +388,7 @@ static inline int flora_msgs_payload_size(uint8_t type)
         case FLORA_MSG_HEAD_STATUS: return (int)sizeof(flora_head_status_t);
         case FLORA_MSG_CMD:         return (int)sizeof(flora_cmd_t);
         case FLORA_MSG_TIME_SYNC:   return (int)sizeof(flora_time_sync_t);
+        case FLORA_MSG_WIFI:        return (int)sizeof(flora_wifi_msg_t);
         case FLORA_MSG_OBSTACLES:   return (int)sizeof(flora_obstacles_t);
         case FLORA_MSG_TAGS:        return (int)sizeof(flora_tags_t);
         case FLORA_MSG_CAM_STATUS:  return (int)sizeof(flora_cam_status_t);

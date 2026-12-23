@@ -490,6 +490,7 @@ Jeden plik nagłówkowy wspólny dla wszystkich jednostek. Zasady:
 | `CAM_STATUS` 0x31 | tagcam -> bryła (przez głowicę) | `flora_cam_status_t` | 12 | 2 Hz | klatki, błędy, stan kamery |
 | `CMD` 0x20 | bryła -> głowica | `flora_cmd_t` | 6 | rzadko, z ACK | kod komendy + argument |
 | `TIME_SYNC` 0x21 | bryła -> głowica | `flora_time_sync_t` | 4 | co 10 s | zegar bryły |
+| `WIFI` 0x22 | bryła -> głowica | `flora_wifi_msg_t` | 96 | po starcie i zmianie sieci, z ACK | sieć bryły; głowica przechodzi na nią, gdy ma inną |
 
 **Komendy do głowicy (`flora_cmd_code_t`):** `REBOOT`, `SET_ATT_HZ`,
 `CALIBRATE_GYRO` (głowica nieruchoma), `SET_SUN_GAIN`, `CALIBRATE_MAG`

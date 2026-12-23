@@ -327,6 +327,8 @@ static void test_join(void)
     flora_net_info_t n;
     reset();                                        /* nowy robot: nic nie ustawione */
     CHECK(boot() != ESP_OK);
+    char ssid[33], pass[65];
+    CHECK(!flora_net_saved(ssid, pass));
     flora_net_get_info(&n);
     CHECK(n.ready && !n.configured && !n.wifi && !n.server);
 
@@ -344,6 +346,11 @@ static void test_join(void)
     flora_net_get_info(&n);
     CHECK(n.configured && n.wifi && n.server && strcmp(n.ssid, "dom") == 0);
 
+    CHECK(flora_net_saved(ssid, pass) && strcmp(ssid, "dom") == 0 && strcmp(pass, "domowe-haslo") == 0);
+    put("wifi_pass", "czeka-na-restart");           /* zmiana z apki, jeszcze nie sprawdzona */
+    CHECK(!flora_net_saved(ssid, pass));
+    put("wifi_pass", "domowe-haslo");
+
     /* Nieudana zmiana dzialajacej sieci: powrot, w NVS bez zmian. */
     CHECK(flora_net_join("bez-netu", "literowka", &fail) != ESP_OK);
     CHECK(strcmp(s_wcfg.ssid, "dom") == 0 && broker_ok() && strcmp(get("wifi_ssid"), "dom") == 0);
@@ -352,6 +359,7 @@ static void test_join(void)
     CHECK(flora_net_join("bez-netu", "inne-haslo", &fail) == ESP_OK && !broker_ok());
     CHECK(strcmp(get("wifi_prev_ssid"), "dom") == 0);
     CHECK(boot() == ESP_OK && rep("prev", "broker", "dom"));
+    CHECK(!flora_net_saved(ssid, pass));            /* siec zapasowa */
 }
 
 static void test_pages(void)
