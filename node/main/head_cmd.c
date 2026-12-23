@@ -3,6 +3,8 @@
 #include "head_cmd.h"
 #include "head_links.h"
 #include "head_math.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -95,8 +97,12 @@ static void on_cmd(uint8_t type, const void *payload, uint8_t len, void *ctx)
 
         case FLORA_CMD_SET_CAMERAS: {
             /* Co sekunde - log tylko przy zmianie. Komenda idzie tez dalej,
-             * do modulu kamery przeszkod (bez potwierdzenia, jak z bryly). */
+             * do modulu kamery przeszkod (bez potwierdzenia, jak z bryly),
+             * ale tylko gdy kamera ma pracowac albo wlasnie przestaje:
+             * kazdy bajt budzi modul z lekkiego snu. */
             const uint32_t m = c->arg & (FLORA_CAMS_OBSTACLES | FLORA_CAMS_TAGS);
+            const bool obs_on  = m & FLORA_CAMS_OBSTACLES;
+            const bool obs_was = s_cams & FLORA_CAMS_OBSTACLES;
             if (m != s_cams) {
                 ESP_LOGI(TAG, "kamery: znaczniki %s, przeszkody %s",
                          (m & FLORA_CAMS_TAGS) ? "wl" : "spi",
@@ -105,8 +111,13 @@ static void on_cmd(uint8_t type, const void *payload, uint8_t len, void *ctx)
             s_cams    = m;
             s_cams_us = esp_timer_get_time();
             flora_link_handle_t up = head_link_up();
-            if (up) {
+            if (up && (obs_on || obs_was)) {
                 flora_link_send(up, FLORA_MSG_CMD, c, sizeof *c);
+                if (obs_on && !obs_was) {
+                    /* Pierwsza ramka tylko budzi modul i przepada. */
+                    vTaskDelay(pdMS_TO_TICKS(20));
+                    flora_link_send(up, FLORA_MSG_CMD, c, sizeof *c);
+                }
             }
             break;
         }

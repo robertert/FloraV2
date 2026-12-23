@@ -27,8 +27,12 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
+#include "driver/uart.h"
+#include "driver/usb_serial_jtag.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
 #include "esp_timer.h"
 
 #include "flora_cam_board.h"
@@ -64,6 +68,8 @@ static volatile bool     s_active;
 static volatile uint32_t s_cams;
 static volatile int64_t  s_cams_us;
 
+static volatile bool     s_dozing;     /**< status wysyla petla snu, nie status_task */
+
 static esp_err_t camera_up(void);
 
 /** Komendy od glowicy; tylko maska kamer, reszta nie dotyczy modulu. */
@@ -89,21 +95,83 @@ static bool wanted(void)
  *  lacza (1 s), bo flora_link nie ma wlasnego heartbeatu. */
 #define STATUS_PERIOD_MS 500
 
+static void send_status(void)
+{
+    static uint32_t last_frames;
+    const uint32_t frames = s_frames_total;
+    flora_cam_status_t st = {
+        .uptime_ms        = (uint32_t)(esp_timer_get_time() / 1000),
+        .frames_processed = (uint16_t)(frames - last_frames),
+        .error_count      = (uint16_t)s_errors_total,
+        .camera_ok        = s_camera_ok ? 1 : 0,
+        .active           = s_active ? 1 : 0,
+    };
+    last_frames = frames;
+    flora_link_send(s_link, FLORA_MSG_CAM_STATUS, &st, sizeof st);
+}
+
 static void status_task(void *arg)
 {
-    uint32_t last_frames = 0;
     while (1) {
-        const uint32_t frames = s_frames_total;
-        flora_cam_status_t st = {
-            .uptime_ms        = (uint32_t)(esp_timer_get_time() / 1000),
-            .frames_processed = (uint16_t)(frames - last_frames),
-            .error_count      = (uint16_t)s_errors_total,
-            .camera_ok        = s_camera_ok ? 1 : 0,
-            .active           = s_active ? 1 : 0,
-        };
-        last_frames = frames;
-        flora_link_send(s_link, FLORA_MSG_CAM_STATUS, &st, sizeof st);
+        if (!s_dozing) {
+            send_status();
+        }
         vTaskDelay(pdMS_TO_TICKS(STATUS_PERIOD_MS));
+    }
+}
+
+/* ================= LEKKI SEN =================
+ *
+ * Gdy kamera jest niepotrzebna, spi tez procesor. Lekki sen, nie gleboki:
+ * z glebokiego budza tylko GPIO 0-21, a lacze jest na 39; przy lekkim
+ * zostaje tez pamiec, wiec nie trzeba liczyc od nowa tablic detektora.
+ *
+ * Budza: poziom niski na RX (bajt od glowicy) albo zegar co DOZE_MS - wtedy
+ * idzie sam CAM_STATUS, zeby lacze (peer_timeout 1 s) i panel nie uznaly
+ * modulu za zgubiony. Bajty, ktore obudzily uklad, przepadaja: glowica
+ * wysyla komende wlaczenia dwa razy (head_cmd.c), a po wybudzeniu z RX
+ * czekamy AWAKE_AFTER_RX_MS, czyli dluzej niz okres odswiezania maski. */
+#define DOZE_MS            700
+#define AWAKE_AFTER_RX_MS  1500
+/** Po starcie nie spimy: czas na podlaczenie konsoli i wgranie firmware. */
+#define AWAKE_AFTER_BOOT_MS 15000
+
+/** Jedna drzemka. true = obudzila nas glowica. */
+static bool doze_once(void)
+{
+    uart_wait_tx_done(FLORA_CAM_UART_PORT, pdMS_TO_TICKS(50));
+    gpio_sleep_sel_dis(FLORA_CAM_UART_TX);     /* TX zostaje w stanie wysokim */
+    gpio_wakeup_enable(FLORA_CAM_UART_RX, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    esp_sleep_enable_timer_wakeup(DOZE_MS * 1000ULL);
+    const esp_err_t r = esp_light_sleep_start();
+    gpio_wakeup_disable(FLORA_CAM_UART_RX);
+    if (r != ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(100));        /* np. RX juz nisko - nie krecic sie */
+        return true;
+    }
+    return (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_GPIO)) != 0;
+}
+
+/** Spi, dopoki glowica nie odezwie sie albo nie poprosi o kamere. */
+static void doze(void)
+{
+    /* Komputer na USB: sen zrywalby konsole i utrudnial wgrywanie. */
+    if (usb_serial_jtag_is_connected() ||
+        esp_timer_get_time() < AWAKE_AFTER_BOOT_MS * 1000LL) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        return;
+    }
+    s_dozing = true;
+    vTaskDelay(pdMS_TO_TICKS(10));             /* status_task konczy wysylke */
+    bool by_rx = false;
+    while (!by_rx && !wanted()) {
+        send_status();
+        by_rx = doze_once();
+    }
+    s_dozing = false;
+    for (int ms = 0; ms < AWAKE_AFTER_RX_MS && !wanted(); ms += 20) {
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
 
@@ -116,7 +184,7 @@ static void status_task(void *arg)
 
 static void obstacles_task(void *arg)
 {
-    uint32_t frames = 0, errors = 0, sent = 0;
+    uint32_t frames = 0, errors = s_errors_total, sent = 0;
     uint32_t sum_ms = 0, sum_grab = 0, sum_proc = 0, measured = 0;
 
     while (1) {
@@ -127,7 +195,7 @@ static void obstacles_task(void *arg)
                 ESP_LOGI(TAG, "kamera uspiona - bryla jej nie potrzebuje");
             }
             s_active = false;
-            vTaskDelay(pdMS_TO_TICKS(100));
+            doze();
             continue;
         }
         if (!flora_camera_is_ready()) {
@@ -286,11 +354,13 @@ void app_main(void)
     /* Kamera i detektor. Brak ktoregokolwiek nie blokuje lacza - glowica
      * widzi modul i dostaje camera_ok = 0 zamiast ciszy. Start kamery
      * tutaj to tylko proba przy rozruchu: zadanie zaraz ja uspi, jesli
-     * bryla jej nie potrzebuje. */
-    if (camera_up() != ESP_OK) {
+     * bryla jej nie potrzebuje, a po nieudanej probie sprobuje ponownie,
+     * gdy kamera bedzie potrzebna. */
+    const bool cam_ok = camera_up() == ESP_OK;
+    if (!cam_ok) {
+        s_errors_total = 1;
         ESP_LOGE(TAG, "kamera nie wystartowala - sprawdz tasme (styki do dolu) "
                       "i wlaczony PSRAM");
-        return;
     }
 
     flora_ground_cfg_t gcfg = FLORA_GROUND_DEFAULT_CFG();
@@ -317,7 +387,7 @@ void app_main(void)
                   "wysokosc %.0f mm", (unsigned)(need / 1024),
              FLORA_GROUND_SECTORS, gcfg.rings, gcfg.cam_height_mm);
 
-    s_camera_ok = true;
+    s_camera_ok = cam_ok;
     /* Priorytet 4, ponizej zadan odbiorczych lacza; rdzen 1. */
     xTaskCreatePinnedToCore(obstacles_task, "przeszkody", 4096, NULL, 4, NULL, 1);
 }

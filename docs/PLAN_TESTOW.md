@@ -210,7 +210,7 @@ R-02 S i R-04 S: testy hostowe `flora_water` (już są).
 
 | ID | Test | Dane / skrypt |
 |---|---|---|
-| E-01 T | pobór w trybach: postój, jazda, pompa (INA226), uśpienie (multimetr szeregowo), po 2 min | `tele/power`, `energy_budget.py` |
+| E-01 T | pobór w trybach: postój, jazda, pompa (INA226), uśpienie (multimetr szeregowo): postój 3 x 10 min, jazda 5 x 1-2 min, pompa 5 x 10 s | `tele/power`, `energy_budget.py` |
 | E-01 A | Wh/dobę z profilu dnia vs uzysk panelu z PVGIS, miesiące IV-IX | `energy_budget.py` |
 | E-02 | zasilacz laboratoryjny: 12,8 -> 12,4 -> 12,0 V i z powrotem; pomiary i łączność trwają | `tele/energy` |
 
@@ -251,7 +251,7 @@ W `tools/analysis/`. Bez pip poza matplotlib.
 | `goto_stats.py` | F-02 T, N-02 T, N-03 T | do napisania |
 | `broker_check.sh` | T-01 | jest (sprawdzony na lokalnym brokerze TLS: poprawny -> spełnione, z anonimowymi -> niespełnione) |
 | `completeness.py` | P-01, T-04 | do napisania |
-| `energy_budget.py` | E-01 | do napisania |
+| `energy_budget.py` | E-01 T (pobór i Wh/dobę; uzysk panelu osobno) | jest (sprawdzony na danych sztucznych) |
 | `sun_compass.py` | F-01 | do napisania |
 | `vision_eval.py` | N-03 S | do napisania (potrzebne etykiety zdjęć) |
 | `sim_mc` (C) | F-02 S, F-03, N-02 S | do napisania, na symulatorach z testów hostowych |

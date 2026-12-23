@@ -852,7 +852,10 @@ wtedy stos sieciowy (obraz 398 kB zamiast 1034 kB).
 `tagcam/main/main.c`: dwa zadania - `przeszkody` (4 Hz, priorytet 4, rdzeń 1,
 tylko gdy bryła chce kamery przeszkód - inaczej kamera jest
 deinicjalizowana) i `status` (CAM_STATUS co 500 ms, także gdy kamera nie
-wstała albo śpi, bo to on utrzymuje łącze przy życiu). Po nawiązaniu łącza wysyła `HELLO`. Kamera
+wstała albo śpi, bo to on utrzymuje łącze przy życiu). Gdy kamera jest
+niepotrzebna, procesor jest w lekkim śnie: budzi go bajt od głowicy albo
+zegar co 0,7 s (sam CAM_STATUS). Nie śpi przez 15 s po starcie i przy
+komputerze podłączonym do USB. Po nawiązaniu łącza wysyła `HELLO`. Kamera
 w RGB565 320x240, XCLK 10 MHz (przy niepowodzeniu próba z 20 MHz). Arena
 detektora w PSRAM.
 
