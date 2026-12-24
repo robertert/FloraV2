@@ -164,8 +164,7 @@
  *     zasieg = 297 * 300 / 8 = 11,1 m
  * Przy 150 mm byloby to 5,6 m.
  */
-/* TYMCZASOWO 152 (22.11.2026): wydruk testowy A4. Docelowe paliki: 300. */
-#define FLORA_HEAD_TAG_SIZE_MM   152
+#define FLORA_HEAD_TAG_SIZE_MM   300
 /**
  * Zasieg wyliczony z geometrii, do potwierdzenia pomiarem w polu -
  * swiatlo, ostrosc obiektywu i kontrast wydruku moga go skrocic.
