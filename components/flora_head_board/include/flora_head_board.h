@@ -276,12 +276,12 @@
 #define FLORA_HEAD_ADDR_AK09916 0x0C  /**< magnetometr w ICM-20948, widoczny po wlaczeniu bypass */
 
 /* ---- Kompas sloneczny: ktory VEML na ktorym kanale multipleksera ----
- * Krzyz z przegrodami, czujniki patrza w cztery strony. Przypisanie
- * kanalow do kierunkow zalezy od montazu w uchwycie - sprawdzic przy
- * pierwszym uruchomieniu, zaslaniajac po jednym czujniku.
+ * Krzyz z przegrodami, czujniki patrza w cztery strony: N = przod robota,
+ * E = prawy bok, S = tyl, W = lewy bok. Przypisanie zalezy od montazu
+ * w uchwycie; to zmierzone latarka 24.12.2026. Kanaly 2-5 nieuzywane.
  */
-#define FLORA_HEAD_SUN_CH_N     0
-#define FLORA_HEAD_SUN_CH_E     1
-#define FLORA_HEAD_SUN_CH_S     6   /**< kanaly 2 i 3 nieuzywane w montazu */
-#define FLORA_HEAD_SUN_CH_W     7
+#define FLORA_HEAD_SUN_CH_N     7
+#define FLORA_HEAD_SUN_CH_E     6
+#define FLORA_HEAD_SUN_CH_S     1
+#define FLORA_HEAD_SUN_CH_W     0
 #define FLORA_HEAD_SUN_COUNT    4
