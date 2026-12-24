@@ -14,7 +14,8 @@
  *
  * Tematy: camstatus, camnet, head/camlog, head/camboot, head/camsys,
  * head/camota (head/#, bo to juz zbiera Telegraf). Komendy camcmd/<x>,
- * odpowiedz camack/<x>: log, reboot, ota, wifi <s>, config/cam_h_mm.
+ * odpowiedz camack/<x>: log, reboot, ota, wifi <s>, config/cam_h_mm,
+ * config/cam_fwd_deg.
  */
 #pragma once
 
@@ -36,8 +37,9 @@ void cam_net_head_seen(void);
 /** Czas pracy WiFi od teraz [s]; 0 konczy. Przycinane do godziny. */
 void cam_net_request(uint32_t seconds);
 
-/** Wysokosc obiektywu [mm]: z NVS, a bez niej FLORA_CAM_HEIGHT_MM. */
-int cam_net_height_mm(void);
+/** Konfiguracja detektora: wysokosc i kierunek przodu z NVS (domyslne
+ *  w flora_cam_board.h). Czytana raz, w cam_net_early() - zmiana po restarcie. */
+const flora_ground_cfg_t *cam_net_ground_cfg(void);
 
 /* --- strona do szukania bledow: http://<ip>/ (debug.html) ---
  * Tylko odczyt, bez hasla, w sieci lokalnej: obraz z nakladka detektora

@@ -99,6 +99,17 @@
 #define FLORA_CAM_HEIGHT_MM 0
 
 /**
+ * Gdzie na obrazie jest przod robota: stopnie od prawej krawedzi, zgodnie
+ * z ruchem wskazowek zegara (90 = dol, 180 = lewo). Zmierzone 24.12.2026 na
+ * klatce z robota: krawedzie korpusu daja 140-142. Kamera jest z przodu,
+ * wiec przy tym kacie caly robot lezy poza wachlarzem 160 st detektora
+ * (najblizszy element 22 st za jego brzegiem), a to, co zostaje z donicy,
+ * miesci sie w pominietym srodku (r_in_px). Po obroceniu kamery w uchwycie:
+ * camcmd/config/cam_fwd_deg i restart modulu.
+ */
+#define FLORA_CAM_FORWARD_DEG 141
+
+/**
  * Zegar wejsciowy czujnika. OV5640 przy 20 MHz robi sie goracy w kilka
  * minut, a do przeszkod wystarcza ~4 kl/s. Gdy czujnik nie ruszy przy tej
  * wartosci, main.c probuje 20 MHz.

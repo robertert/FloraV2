@@ -36,6 +36,7 @@ static const char *TAG = "siec_kam";
 
 #define NVS_NS          "cam"
 #define NVS_HEIGHT      "cam_h_mm"
+#define NVS_FORWARD     "cam_fwd_deg"
 #define MAX_ON_S        3600
 #define CONFIRM_ON_S    600      /* flora_ota potwierdza po 60 s, poddaje sie po 300 */
 #define SILENCE_ON_US   (60 * 1000000LL)
@@ -72,15 +73,21 @@ static bool time_left(void)
     return left;
 }
 
-int cam_net_height_mm(void)
+static flora_ground_cfg_t s_ground = FLORA_GROUND_DEFAULT_CFG();
+
+const flora_ground_cfg_t *cam_net_ground_cfg(void) { return &s_ground; }
+
+static void load_ground_cfg(void)
 {
-    int32_t mm = FLORA_CAM_HEIGHT_MM;
+    int32_t mm = FLORA_CAM_HEIGHT_MM, deg = FLORA_CAM_FORWARD_DEG;
     flora_store_t h;
     if (flora_store_open(NVS_NS, &h) == ESP_OK) {
         flora_store_get_i32(h, NVS_HEIGHT, &mm, FLORA_CAM_HEIGHT_MM);
+        flora_store_get_i32(h, NVS_FORWARD, &deg, FLORA_CAM_FORWARD_DEG);
         flora_store_close(h);
     }
-    return (int)mm;
+    s_ground.cam_height_mm = (float)mm;
+    s_ground.forward_deg   = (float)deg;
 }
 
 /* ================= OD GLOWICY ================= */
@@ -180,19 +187,21 @@ static esp_err_t cmd_reboot(void)
     return esp_timer_start_once(t, 500 * 1000);
 }
 
-static esp_err_t cmd_height(const char *arg)
+/** Liczba do NVS; dziala po restarcie (detektor liczy tablice przy starcie). */
+static esp_err_t cmd_number(const char *key, const char *arg, long min, long max)
 {
-    const int mm = atoi(arg);
-    if (mm < 50 || mm > 3000) {
+    char *end;
+    const long v = strtol(arg, &end, 10);
+    if (end == arg || *end || v < min || v > max) {
         return ESP_ERR_INVALID_ARG;
     }
     flora_store_t h;
     esp_err_t err = flora_store_open(NVS_NS, &h);
     if (err == ESP_OK) {
-        err = flora_store_set_i32(h, NVS_HEIGHT, mm);
+        err = flora_store_set_i32(h, key, (int32_t)v);
         flora_store_close(h);
     }
-    return err;      /* detektor liczy tablice przy starcie - dziala po restarcie */
+    return err;
 }
 
 static void on_mqtt_cmd(const char *topic, size_t topic_len,
@@ -217,7 +226,8 @@ static void on_mqtt_cmd(const char *topic, size_t topic_len,
     else if (strcmp(cmd, "reboot") == 0)          { err = cmd_reboot(); }
     else if (strcmp(cmd, "ota") == 0)             { err = flora_ota_start(arg); }
     else if (strcmp(cmd, "wifi") == 0)            { cam_net_request((uint32_t)strtoul(arg, NULL, 10)); }
-    else if (strcmp(cmd, "config/cam_h_mm") == 0) { err = cmd_height(arg); }
+    else if (strcmp(cmd, "config/cam_h_mm") == 0) { err = cmd_number(NVS_HEIGHT, arg, 50, 3000); }
+    else if (strcmp(cmd, "config/cam_fwd_deg") == 0) { err = cmd_number(NVS_FORWARD, arg, 0, 359); }
     else                                          { err = ESP_ERR_NOT_SUPPORTED; }
     ESP_LOGI(TAG, "%s = \"%s\" -> %s", cmd, arg, esp_err_to_name(err));
     ack(cmd, err);
@@ -357,7 +367,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     portENTER_CRITICAL(&s_lock);
     const int64_t left = s_until_us - esp_timer_get_time();
     portEXIT_CRITICAL(&s_lock);
-    const flora_ground_cfg_t g = FLORA_GROUND_DEFAULT_CFG();
+    const flora_ground_cfg_t g = s_ground;
 
     char b[1024];
     snprintf(b, sizeof b,
@@ -376,7 +386,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
              m.camera_ok ? "true" : "false", m.active ? "true" : "false",
              cam_main_cams_wanted() ? "true" : "false", m.frames, m.errors, m.grab_ms, m.proc_ms,
-             cam_net_height_mm(), valid, lost, unusable, l.frames_ok,
+             (int)g.cam_height_mm, valid, lost, unusable, l.frames_ok,
              l.err_crc + l.err_type + l.err_length + l.err_flags + l.err_version, l.frames_sent,
              g.rings, g.r_in_px, g.r_out_px, g.fan_deg, g.forward_deg);
     httpd_resp_set_type(req, "application/json");
@@ -512,6 +522,7 @@ void cam_net_early(void)
 {
     ESP_ERROR_CHECK(flora_store_init());
     flora_id_init();
+    load_ground_cfg();
     static const flora_diag_cfg_t diag = {
         .log_topic  = "head/camlog",
         .boot_topic = "head/camboot",

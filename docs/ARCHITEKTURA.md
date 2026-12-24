@@ -1495,7 +1495,7 @@ a głowica przekazuje to po kablu razem z siecią i loginem (`FLORA_MSG_WIFI`,
 albo głowica milczy minutę od startu modułu. Po czasie moduł restartuje się bez
 sieci. Tematy: `camstatus`, `head/camlog`, `head/camboot`, `head/camsys`,
 `head/camota`; komendy `camcmd/<x>` (`log`, `reboot`, `ota`, `wifi`,
-`config/cam_h_mm`) z odpowiedzią na `camack/<x>`. Strona do szukania błędów
+`config/cam_h_mm`, `config/cam_fwd_deg`) z odpowiedzią na `camack/<x>`. Strona do szukania błędów
 (`debug.html`): `http://<adres>/`, adres jest w logu modułu. Pokazuje obraz z nakładką
 detektora, stan modułu i logi od startu; tylko odczyt, w sieci lokalnej, bez hasła.
 

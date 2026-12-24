@@ -105,6 +105,7 @@ function CamService() {
   const online = useRobot((s) => s.camStatus === "online");
   const [ver, setVer] = useState("");
   const [mm, setMm] = useState("");
+  const [deg, setDeg] = useState("");
   const [lvl, setLvl] = useState("");
   return (
     <Card title="Modul kamery" topic="head/camota" kind="state">
@@ -129,11 +130,15 @@ function CamService() {
         <button onClick={() => { if (/^\d+$/.test(mm.trim())) flora.conn.sendCam("config/cam_h_mm", mm.trim()); }}>zapisz wysokosc kamery</button>
       </div>
       <div className="row">
+        <input value={deg} onChange={(e) => setDeg(e.target.value)} placeholder="przod 0-359" style={{ width: 120 }} autoComplete="off" />
+        <button onClick={() => { if (/^\d+$/.test(deg.trim())) flora.conn.sendCam("config/cam_fwd_deg", deg.trim()); }}>zapisz kierunek przodu</button>
+      </div>
+      <div className="row">
         <input value={lvl} onChange={(e) => setLvl(e.target.value)} placeholder="przeszkody I" style={{ width: 120 }} autoComplete="off" />
         <button onClick={() => { if (/^\S+ [EWIDV]$/.test(lvl.trim())) flora.conn.sendCam("log", lvl.trim()); }}>poziom logow</button>
         <ArmedButton label="restart modulu" onConfirm={() => flora.conn.sendCam("reboot", "1")} />
       </div>
-      <p className="note">Najpierw wlacz WiFi i poczekaj ok. 20 s. Adres podgladu obrazu jest w Logach. Wysokosc dziala po restarcie modulu.</p>
+      <p className="note">Najpierw wlacz WiFi i poczekaj ok. 20 s. Adres podgladu obrazu jest w Logach. Wysokosc i kierunek dzialaja po restarcie modulu.</p>
     </Card>
   );
 }

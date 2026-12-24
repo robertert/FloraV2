@@ -122,6 +122,9 @@ static void send_status(void)
 
 static void status_task(void *arg)
 {
+    /* Dluzej niz peer_timeout glowicy (1 s): ma zauwazyc nasz restart, bo
+     * dopiero po powrocie lacza przysyla siec, login i reszte czasu WiFi. */
+    vTaskDelay(pdMS_TO_TICKS(1500));
     while (1) {
         send_status();
         vTaskDelay(pdMS_TO_TICKS(STATUS_PERIOD_MS));
@@ -325,8 +328,7 @@ void app_main(void)
                       "i wlaczony PSRAM");
     }
 
-    flora_ground_cfg_t gcfg = FLORA_GROUND_DEFAULT_CFG();
-    gcfg.cam_height_mm = (float)cam_net_height_mm();
+    const flora_ground_cfg_t gcfg = *cam_net_ground_cfg();
     if (gcfg.cam_height_mm <= 0.0f) {
         ESP_LOGW(TAG, "WYSOKOSC KAMERY NIE JEST ZNANA - sektory pojada jako");
         ESP_LOGW(TAG, "nieznane zamiast w centymetrach, czyli bryla ich nie uzyje.");
@@ -346,8 +348,8 @@ void app_main(void)
         return;
     }
     ESP_LOGI(TAG, "detektor gotowy: %u kB w PSRAM, %d wycinkow x %d pierscieni, "
-                  "wysokosc %.0f mm", (unsigned)(need / 1024),
-             FLORA_GROUND_SECTORS, gcfg.rings, gcfg.cam_height_mm);
+                  "wysokosc %.0f mm, przod %.0f st", (unsigned)(need / 1024),
+             FLORA_GROUND_SECTORS, gcfg.rings, gcfg.cam_height_mm, gcfg.forward_deg);
 
     s_camera_ok = cam_ok;
     /* Priorytet 4, ponizej zadan odbiorczych lacza; rdzen 1. */

@@ -19,14 +19,15 @@ label{margin-right:12px}button,select{background:#2a3036;color:inherit;border:1p
 <main>
 <section>
 <h1>Kamera przeszkod</h1>
-<canvas id="c" width="640" height="480"></canvas>
+<canvas id="c" width="640" height="640"></canvas>
 <p id="note">laczenie...</p>
 <label><input type="checkbox" id="live" checked> obraz (budzi kamere)</label>
 <label><input type="checkbox" id="over" checked> nakladka detektora</label>
 <button id="save">zapisz PNG</button>
 <p><span class="ok">zielone</span> - podloze, <span class="bad">czerwone</span> - przeszkoda,
 <span class="warn">zolte</span> - nie wiem (za ciemno albo przeswietlone). Liczba na obwodzie to odleglosc w cm:
-"-" czysto, "?" nie wiadomo ile. Przod robota wedlug detektora jest po prawej stronie obrazu.</p>
+"-" czysto, "?" nie wiadomo ile. <b>Przod robota jest u gory.</b> Poza wachlarzem detektor nie patrzy - tam ma byc caly robot.
+Gdy robot stoi krzywo, popraw kierunek w panelu: Serwis, Modul kamery.</p>
 </section>
 <section>
 <h2 style="margin-top:0">Co dziala</h2>
@@ -48,22 +49,26 @@ let st=null,prev=null,fps=null,seq=0,lastFrame=0,det=null,lines=[],next=0;
 const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
   try{return await fetch(u,{cache:'no-store',signal:c.signal})}finally{clearTimeout(t)}};
 
+/* Widok obrocony tak, zeby przod robota byl u gory. */
 function draw(){
-  cx.imageSmoothingEnabled=false;cx.drawImage(small,0,0,cv.width,cv.height);
-  if(!det||!st||!$('over').checked)return;
-  const g=st.geo,k=cv.width/W,mx=(W-1)/2*k,my=(H-1)/2*k,rad=Math.PI/180;
-  const a=s=>(g.forward-g.fan/2+s*g.fan/16)*rad,r=i=>(g.r_in+i*(g.r_out-g.r_in)/g.rings)*k;
+  if(!st)return;
+  const g=st.geo,k=2,m=cv.width/2,rad=Math.PI/180;
+  cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);
+  cx.translate(m,m);cx.rotate((-90-g.forward)*rad);cx.imageSmoothingEnabled=false;
+  cx.drawImage(small,-W/2*k,-H/2*k,W*k,H*k);cx.setTransform(1,0,0,1,0,0);
+  if(!det||!$('over').checked)return;
+  const a=s=>(-90-g.fan/2+s*g.fan/16)*rad,r=i=>(g.r_in+i*(g.r_out-g.r_in)/g.rings)*k;
   const col={1:'rgba(240,193,75,.45)',2:'rgba(95,211,138,.18)',3:'rgba(255,80,70,.5)'};
-  cx.font='bold 13px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
-  for(let s=0;s<16;s++){
-    for(let i=0;i<g.rings;i++){const v=det.cells[i*16+s];if(!v)continue;
-      cx.beginPath();cx.arc(mx,my,r(i),a(s),a(s+1));cx.arc(mx,my,r(i+1),a(s+1),a(s),true);cx.closePath();
+  cx.font='bold 14px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+  for(let s=0;s<16;s++){let end=0;
+    for(let i=0;i<g.rings;i++){const v=det.cells[i*16+s];if(!v)continue;end=i+1;
+      cx.beginPath();cx.arc(m,m,r(i),a(s),a(s+1));cx.arc(m,m,r(i+1),a(s+1),a(s),true);cx.closePath();
       cx.fillStyle=col[v];cx.fill();cx.strokeStyle='rgba(0,0,0,.25)';cx.stroke();}
-    const cm=det.cm[s],ring=det.ring[s],m=a(s+.5);
-    const txt=ring!==255&&cm===0?'?':cm===254?'-':cm===0?'?':cm;
-    const R=Math.min(r(g.rings)-12,Math.abs((my-12)/(Math.sin(m)||1e-6)));
-    cx.lineWidth=3;cx.strokeStyle='#000';const X=mx+R*Math.cos(m),Y=my+R*Math.sin(m);
-    cx.strokeText(txt,X,Y);cx.fillStyle='#fff';cx.fillText(txt,X,Y);cx.lineWidth=1;}
+    const cm=det.cm[s],txt=cm===254?'-':cm===0?'?':cm,R=Math.max(r(end)-12,r(0)),b=a(s+.5);
+    const X=m+R*Math.cos(b),Y=m+R*Math.sin(b);
+    cx.lineWidth=3;cx.strokeStyle='#000';cx.strokeText(txt,X,Y);cx.fillStyle='#fff';cx.fillText(txt,X,Y);cx.lineWidth=1;}
+  cx.fillStyle='#fff';cx.beginPath();cx.moveTo(m,m-34);cx.lineTo(m-10,m-14);cx.lineTo(m+10,m-14);cx.fill();
+  cx.fillText('PRZOD',m,m);
 }
 async function image(){
   if($('live').checked)try{
