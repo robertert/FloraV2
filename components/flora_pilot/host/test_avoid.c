@@ -92,6 +92,7 @@ typedef struct {
     flora_pilot_out_t o;
     float min_gap;        /* najmniejszy odstep bok robota - przeszkoda */
     float first_wy;       /* y pierwszego punktu objazdu */
+    float min_wy;         /* najbardziej prawy punkt objazdu */
     int   had_detour;
 } result_t;
 
@@ -108,6 +109,7 @@ static result_t run(flora_pilot_t *p, sim_t *s, const world_t *w, float max_s, i
             r.had_detour = 1;
             r.first_wy = p->wy;
         }
+        if (p->detour && p->wy < r.min_wy) r.min_wy = p->wy;
         if (!flora_pilot_busy(p)) break;
         /* Straznik egzekwuje: do przodu nie, obrot w miejscu tak. */
         float vl = r.o.v_l, vr = r.o.v_r;
@@ -202,6 +204,18 @@ int main(int argc, char **argv)
     r = run(&p, &s, &w, 180, 0);
     check(r.o.state == FLORA_PILOT_FAILED && r.o.fail == FLORA_PILOT_FAIL_BLOCKED &&
           r.o.avoids == 0, "waski obszar: BLOCKED bez objazdu");
+
+    /* --- lewa strona tez zajeta (24.12.2026 w pokoju): po nieudanej
+     * probie w lewo ma sprawdzic prawa, a nie wrocic na te sama --- */
+    const disc_t corner[] = { { 700, 120, 60 }, { 450, 560, 60 } };
+    w = (world_t){ corner, 2, 0 };
+    const flora_area_t room = { -450, -950, 2400, 1350 };
+    start(&p, &cfg, &s, 1900, 100);
+    flora_pilot_set_area(&p, &room, 400);
+    r = run(&p, &s, &w, 180, 0);
+    check(r.had_detour && r.first_wy > 0.0f, "zajeta lewa: najpierw lewo");
+    check(r.min_wy < -300.0f, "zajeta lewa: potem prawdziwa prawa strona");
+    check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "zajeta lewa: dojechal");
 
     /* --- wymijanie wylaczone: jak dawniej, brak postepu --- */
     cfg.avoid_n = 0;

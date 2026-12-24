@@ -24,10 +24,11 @@
  * znowu obrot i jazda na cel. Strone wybiera z sektorow kamery (wiecej
  * wolnego miejsca; przy remisie ta blizej celu), bez kamery najpierw
  * strona celu, potem druga. Kolejne proby skrecaja mocniej (kat rosnie
- * o avoid_step_deg do 90). Punkt posredni musi lezec w obszarze roboczym
+ * o avoid_step_deg do 90). Objazd zablokowany od razu = proba po drugiej
+ * stronie, liczona od pierwotnego kursu. Punkt posredni musi lezec w obszarze roboczym
  * (flora_pilot_set_area), inaczej druga strona. Po avoid_n objazdach
- * bez dojazdu - FAILED / BLOCKED. Pilot nie pamieta przeszkod: kazda
- * proba patrzy na to, co widac teraz.
+ * bez dojazdu - FAILED / BLOCKED. Poza tym pilot nie pamieta przeszkod:
+ * kazda proba patrzy na to, co widac teraz.
  *
  * Objazd nie omija straznika: kazdy odcinek dalej jedzie tylko za jego
  * zgoda, a obrot w miejscu straznik puszcza zawsze.
@@ -145,6 +146,8 @@ typedef struct {
     int   avoids;
     int   side;            /**< +1 lewo, -1 prawo; 0 = jeszcze nie wybrana */
     int   side_tries[2];   /**< proby po prawej [0] i lewej [1] */
+    float base_x, base_y, base_th;  /**< gdzie i pod jakim kursem stanal pierwszy raz */
+    int   here[2];         /**< proby w tym miejscu, jak side_tries */
     flora_pilot_out_t last;
 } flora_pilot_t;
 

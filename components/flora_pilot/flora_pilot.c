@@ -11,6 +11,7 @@
 #define RAD2DEG 57.29578f
 
 #define DETOUR_TOL_MM   100.0f   /**< punkt posredni nie musi byc trafiony co do cm */
+#define SAME_PLACE_MM  200.0f   /**< objazd urwany blizej niz tyle = ta sama przeszkoda */
 #define VIEW_RANGE_MM  4000.0f   /**< "wolne do konca zasiegu" liczone jako tyle */
 #define VIEW_TIE         0.2f    /**< strony rozne mniej niz o tyle = remis */
 
@@ -114,10 +115,27 @@ static bool detour_point(flora_pilot_t *p, int side, float x, float y, float th,
 /** Wybiera strone i punkt objazdu. false = nie ma gdzie (poza obszarem). */
 static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
 {
+    /* Objazd zablokowany, zanim robot odjechal: to dalej ta sama
+     * przeszkoda. Kat liczymy od kursu, przy ktorym stanal PIERWSZY raz -
+     * od biezacego "w prawo" po probie w lewo wracaloby wprost na nia. */
+    const bool same = p->detour &&
+                      hypotf(x - p->base_x, y - p->base_y) < SAME_PLACE_MM;
+    if (same) {
+        th = p->base_th;
+    } else {
+        p->base_x = x;
+        p->base_y = y;
+        p->base_th = th;
+        p->here[0] = p->here[1] = 0;
+    }
     const float rel = diff180(atan2f(p->gy - y, p->gx - x) * RAD2DEG, th);
     const int goal_side = rel >= 0.0f ? 1 : -1;
     int side;
-    if (p->view_ok) {
+    if (same) {
+        /* Na zmiane: lewo, prawo, potem obie mocniej. */
+        side = p->here[side_idx(-p->side)] <= p->here[side_idx(p->side)]
+               ? -p->side : p->side;
+    } else if (p->view_ok) {
         const float l = side_score(p, 1), r = side_score(p, -1);
         const float m = fmaxf(l, r);
         if (fabsf(l - r) <= VIEW_TIE * m) {
@@ -140,6 +158,7 @@ static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
     }
     p->side = side;
     p->side_tries[side_idx(side)]++;
+    p->here[side_idx(side)]++;
     p->wx = wx;
     p->wy = wy;
     p->detour = true;
