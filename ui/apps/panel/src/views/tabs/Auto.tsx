@@ -92,7 +92,7 @@ export function AutoTab() {
       </Card>
 
       <div className="subhead">Parametry <span className="muted">cmd/config/&lt;klucz&gt;; zakres pilnuje bryla i odpowiada ack</span></div>
-      <ParamCard title="Straznik" topic="config_guard" note="guard_mask: suma bitow 1 kamera, 2 sonary, 4 przechyl, 8 napiecie, 16 stare dane z glowicy (31 = wszystko). g_v_stop: stop jazdy ponizej tego napiecia [V]." />
+      <ParamCard title="Straznik" topic="config_guard" note="guard_mask: suma bitow 1 kamera, 2 sonary, 4 przechyl, 8 napiecie, 16 stare dane z glowicy (31 = wszystko). g_sonars: ktorych dalmierzy slucha, 1 A, 2 B, 4 C (7 = wszystkie). g_v_stop: stop jazdy ponizej tego napiecia [V]." />
       <ParamCard title="Pilot" topic="config_pilot" />
       <ParamCard title="Podlewanie" topic="config_water" />
       <ParamCard title="Szukanie miejsca" topic="config_seek" skip={["area"]} />

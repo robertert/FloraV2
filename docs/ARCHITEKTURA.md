@@ -1870,7 +1870,7 @@ Moc WiFi w `hub/sdkconfig`,
 | napęd | `drive_mode`, `pid_kp`, `pid_ki`, `pid_kd`, `pid_kff`, `pid_ks`, `pid_acc`, `pid_vmax` |
 | czujniki | `soil_dry`, `soil_wet`, `pump_ml_s`, `ina_shunt` |
 | przełączniki | `guard_en`, `pilot_en`, `water_en`, `mission_en`, `sleep_en`, `mdd_key_en` |
-| strażnik | `guard_mask`, `g_front_mm`, `g_rear_mm`, `g_tilt_deg`, `g_v_stop` |
+| strażnik | `guard_mask`, `g_sonars` (suma: 1 = A, 2 = B, 4 = C), `g_front_mm`, `g_rear_mm`, `g_tilt_deg`, `g_v_stop` |
 | pilot | `p_vmax`, `p_wmax`, `p_tol_mm`, `p_scan_stop`, `p_scan_sigma`, `p_scan_step`, `p_scan_dwell`, `p_avoid_n`, `p_avoid_mm` |
 | podlewanie | `w_dry`, `w_wet`, `w_dose_ml`, `w_soak_s`, `w_day_ml` |
 | szukanie słońca | `s_len_mm`, `s_ratio`, `s_hold_s`, `s_dwell_s` |

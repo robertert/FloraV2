@@ -213,8 +213,10 @@ static void safety_task(void *arg)
             .obs_age_ms = have_obs ? (uint32_t)((now - obs_us) / 1000) : 0,
         };
         memcpy(in.sectors, obs.sectors, sizeof in.sectors);
+        /* g_sonars: 1 = A, 2 = B, 4 = C. Pominiety mierzy dalej, ale nie blokuje. */
+        const uint32_t sonars = (uint32_t)hub_autocfg_get(HUB_AC_G_SONARS);
         for (int i = 0; i < FLORA_GUARD_SONARS; i++) {
-            in.sonar_mm[i] = hub_telemetry_sonar_near(i);
+            in.sonar_mm[i] = (sonars & (1u << i)) ? hub_telemetry_sonar_near(i) : NAN;
         }
         in.bus_v_valid = hub_power_bus_v(&in.bus_v);
 

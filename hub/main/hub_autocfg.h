@@ -93,6 +93,7 @@ typedef enum {
     HUB_AC_MDD_KEY_EN,
 
     HUB_AC_GUARD_MASK,
+    HUB_AC_G_SONARS,
     HUB_AC_G_FRONT_MM,
     HUB_AC_G_REAR_MM,
     HUB_AC_G_TILT_DEG,

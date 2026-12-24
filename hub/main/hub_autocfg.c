@@ -44,6 +44,7 @@ static const struct {
     [HUB_AC_MDD_KEY_EN] = { "mdd_key_en", G_SWITCH, 0, 0, 1, true },
 
     [HUB_AC_GUARD_MASK] = { "guard_mask", G_GUARD, 31, 0, 31, true },
+    [HUB_AC_G_SONARS]   = { "g_sonars",   G_GUARD, 7, 0, 7, true },
     [HUB_AC_G_FRONT_MM] = { "g_front_mm", G_GUARD, 350, 150, 2000, false },
     [HUB_AC_G_REAR_MM]  = { "g_rear_mm",  G_GUARD, 300, 200, 2000, false },
     [HUB_AC_G_TILT_DEG] = { "g_tilt_deg", G_GUARD, 20, 5, 45, false },
