@@ -27,12 +27,8 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/gpio.h"
-#include "driver/uart.h"
-#include "driver/usb_serial_jtag.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_sleep.h"
 #include "esp_timer.h"
 
 #include "cam_net.h"
@@ -69,8 +65,6 @@ static volatile bool     s_camera_ok;
 static volatile bool     s_active;
 static volatile uint32_t s_cams;
 static volatile int64_t  s_cams_us;
-
-static volatile bool     s_dozing;     /**< status wysyla petla snu, nie status_task */
 
 static esp_err_t camera_up(void);
 
@@ -121,65 +115,8 @@ static void send_status(void)
 static void status_task(void *arg)
 {
     while (1) {
-        if (!s_dozing) {
-            send_status();
-        }
-        vTaskDelay(pdMS_TO_TICKS(STATUS_PERIOD_MS));
-    }
-}
-
-/* ================= LEKKI SEN =================
- *
- * Gdy kamera jest niepotrzebna, spi tez procesor. Lekki sen, nie gleboki:
- * z glebokiego budza tylko GPIO 0-21, a lacze jest na 39; przy lekkim
- * zostaje tez pamiec, wiec nie trzeba liczyc od nowa tablic detektora.
- *
- * Budza: poziom niski na RX (bajt od glowicy) albo zegar co DOZE_MS - wtedy
- * idzie sam CAM_STATUS, zeby lacze (peer_timeout 1 s) i panel nie uznaly
- * modulu za zgubiony. Bajty, ktore obudzily uklad, przepadaja: glowica
- * wysyla komende wlaczenia dwa razy (head_cmd.c), a po wybudzeniu z RX
- * czekamy AWAKE_AFTER_RX_MS, czyli dluzej niz okres odswiezania maski. */
-#define DOZE_MS            700
-#define AWAKE_AFTER_RX_MS  1500
-/** Po starcie nie spimy: czas na podlaczenie konsoli i wgranie firmware. */
-#define AWAKE_AFTER_BOOT_MS 15000
-
-/** Jedna drzemka. true = obudzila nas glowica. */
-static bool doze_once(void)
-{
-    uart_wait_tx_done(FLORA_CAM_UART_PORT, pdMS_TO_TICKS(50));
-    gpio_sleep_sel_dis(FLORA_CAM_UART_TX);     /* TX zostaje w stanie wysokim */
-    gpio_wakeup_enable(FLORA_CAM_UART_RX, GPIO_INTR_LOW_LEVEL);
-    esp_sleep_enable_gpio_wakeup();
-    esp_sleep_enable_timer_wakeup(DOZE_MS * 1000ULL);
-    const esp_err_t r = esp_light_sleep_start();
-    gpio_wakeup_disable(FLORA_CAM_UART_RX);
-    if (r != ESP_OK) {
-        vTaskDelay(pdMS_TO_TICKS(100));        /* np. RX juz nisko - nie krecic sie */
-        return true;
-    }
-    return (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_GPIO)) != 0;
-}
-
-/** Spi, dopoki glowica nie odezwie sie albo nie poprosi o kamere. */
-static void doze(void)
-{
-    /* Komputer na USB: sen zrywalby konsole i utrudnial wgrywanie. */
-    if (usb_serial_jtag_is_connected() || cam_net_on() ||
-        esp_timer_get_time() < AWAKE_AFTER_BOOT_MS * 1000LL) {
-        vTaskDelay(pdMS_TO_TICKS(100));
-        return;
-    }
-    s_dozing = true;
-    vTaskDelay(pdMS_TO_TICKS(10));             /* status_task konczy wysylke */
-    bool by_rx = false;
-    while (!by_rx && !wanted() && !cam_net_on()) {
         send_status();
-        by_rx = doze_once();
-    }
-    s_dozing = false;
-    for (int ms = 0; ms < AWAKE_AFTER_RX_MS && !wanted(); ms += 20) {
-        vTaskDelay(pdMS_TO_TICKS(20));
+        vTaskDelay(pdMS_TO_TICKS(STATUS_PERIOD_MS));
     }
 }
 
@@ -189,6 +126,8 @@ static void doze(void)
  */
 #define PERIOD_MS       250
 #define MIN_SLEEP_MS    20
+/** Co ile sprawdzac, czy kamera jest juz potrzebna. */
+#define IDLE_MS         100
 
 static void obstacles_task(void *arg)
 {
@@ -203,7 +142,7 @@ static void obstacles_task(void *arg)
                 ESP_LOGI(TAG, "kamera uspiona - bryla jej nie potrzebuje");
             }
             s_active = false;
-            doze();
+            vTaskDelay(pdMS_TO_TICKS(IDLE_MS));
             continue;
         }
         if (!flora_camera_is_ready()) {

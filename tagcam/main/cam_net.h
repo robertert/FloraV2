@@ -2,7 +2,7 @@
  * @file cam_net.h
  * @brief WiFi modulu kamery przeszkod, wlaczane na zadanie: logi, podglad, OTA.
  *
- * Radio na stale zjadaloby cala oszczednosc z lekkiego snu, wiec zwykle jest
+ * Radio na stale bierze prad bez potrzeby, wiec zwykle jest
  * wylaczone. Rusza, gdy:
  *   - panel poprosi: headcmd/cam_wifi <sekundy> (glowica przekazuje po kablu),
  *   - nowa wersja po OTA czeka na potwierdzenie,

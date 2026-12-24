@@ -1489,7 +1489,7 @@ połączyć - stąd kryterium potwierdzenia. Głowica działa tak samo z tagami
 `head-v...`, a moduł kamery przeszkód z tagami `cam-v...`.
 
 **Moduł kamery** (`tagcam/main/cam_net.c`) ma WiFi tylko na żądanie, żeby nie
-tracić oszczędności z lekkiego snu: `headcmd/cam_wifi <s>` (60-3600, `0` wyłącza),
+brać prądu na radio bez potrzeby (procesor nie zasypia, śpi tylko kamera): `headcmd/cam_wifi <s>` (60-3600, `0` wyłącza),
 a głowica przekazuje to po kablu razem z siecią i loginem (`FLORA_MSG_WIFI`,
 `FLORA_MSG_ROBOT`). WiFi rusza też samo, gdy nowa wersja czeka na potwierdzenie
 albo głowica milczy minutę od startu modułu. Po czasie moduł restartuje się bez
