@@ -36,13 +36,12 @@ void cam_net_head_seen(void);
 /** Czas pracy WiFi od teraz [s]; 0 konczy. Przycinane do godziny. */
 void cam_net_request(uint32_t seconds);
 
-/** true, gdy WiFi dziala albo wstaje - procesor nie moze wtedy spac. */
-bool cam_net_on(void);
-
 /** Wysokosc obiektywu [mm]: z NVS, a bez niej FLORA_CAM_HEIGHT_MM. */
 int cam_net_height_mm(void);
 
-/* --- podglad: http://<ip>/ --- */
+/* --- strona do szukania bledow: http://<ip>/ (debug.html) ---
+ * Tylko odczyt, bez hasla, w sieci lokalnej: obraz z nakladka detektora
+ * (/raw), stan (/status) i logi od startu (/log). Ustawienia sa w panelu. */
 
 /** true, gdy ktos wlasnie oglada obraz i kamera ma pracowac mimo postoju. */
 bool cam_net_preview_wanted(void);
@@ -54,4 +53,10 @@ void cam_net_preview_put(const uint8_t *rgb565, uint32_t len, const flora_ground
 
 /** true, gdy bryla potrzebuje kamery (jazda) - wtedy bez OTA i restartu. */
 bool cam_main_cams_wanted(void);
-bool cam_main_camera_ok(void);
+
+typedef struct {
+    bool     camera_ok, active;
+    uint32_t frames, errors;
+    uint32_t grab_ms, proc_ms;      /**< ostatnia klatka: czekanie na kamere, liczenie */
+} cam_main_stats_t;
+void cam_main_stats(cam_main_stats_t *out);

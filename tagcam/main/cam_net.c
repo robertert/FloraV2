@@ -3,6 +3,7 @@
  * @brief WiFi modulu na zadanie - patrz cam_net.h.
  */
 #include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,12 +11,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 
 #include "cam_net.h"
 #include "flora_board.h"
@@ -41,15 +44,13 @@ static const char *TAG = "siec_kam";
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static int64_t      s_until_us;            /* do kiedy WiFi ma dzialac; 0 = wcale */
-static volatile bool s_on;                 /* WiFi podniesione; do restartu */
+static flora_link_handle_t s_link;
 static volatile bool s_head_seen;          /* glowica odezwala sie od startu */
 
 /* Wiadomosci od glowicy. Zapis do NVS robi zadanie sieci, nie odbiorcze. */
 static flora_wifi_msg_t  s_wifi;
 static flora_robot_msg_t s_robot;
 static bool              s_have_wifi, s_have_robot;
-
-bool cam_net_on(void) { return s_on; }
 
 void cam_net_head_seen(void) { s_head_seen = true; }
 
@@ -222,7 +223,52 @@ static void on_mqtt_cmd(const char *topic, size_t topic_len,
     ack(cmd, err);
 }
 
+/* ================= LOGI NA STRONIE ================= */
+
+/* Ostatnie linie logu od startu, takze sprzed wlaczenia WiFi. Wlasny bufor
+ * obok flora_diag: tamten wysyla na MQTT i zwalnia linie po wyslaniu. */
+#define LOG_LINES 256
+#define LOG_LINE  200
+
+typedef struct {
+    volatile uint32_t no;          /**< numer linii + 1; 0 = w trakcie zapisu */
+    char              text[LOG_LINE];
+} log_slot_t;
+
+static log_slot_t       *s_log;    /* PSRAM */
+static volatile uint32_t s_log_n;  /* numer nastepnej linii */
+static vprintf_like_t    s_log_prev;
+
+static int log_hook(const char *fmt, va_list args)
+{
+    if (!xPortInIsrContext()) {
+        portENTER_CRITICAL(&s_lock);
+        const uint32_t n = s_log_n++;
+        portEXIT_CRITICAL(&s_lock);
+        log_slot_t *l = &s_log[n % LOG_LINES];
+        l->no = 0;
+        va_list copy;
+        va_copy(copy, args);
+        vsnprintf(l->text, sizeof l->text, fmt, copy);
+        va_end(copy);
+        l->no = n + 1;
+    }
+    return s_log_prev(fmt, args);
+}
+
+static void log_start(void)
+{
+    s_log = heap_caps_calloc(LOG_LINES, sizeof *s_log, MALLOC_CAP_SPIRAM);
+    if (s_log) {
+        s_log_prev = esp_log_set_vprintf(log_hook);
+    }
+}
+
 /* ================= PODGLAD ================= */
+
+/** Za obrazem ida w tej samej odpowiedzi wyniki TEJ klatki, zeby nakladka
+ *  na stronie nie pochodzila z innej: cm, pierscienie, decyzje komorek. */
+#define EXTRA_BYTES (2 * FLORA_GROUND_SECTORS + FLORA_GROUND_SECTORS * FLORA_GROUND_MAX_RINGS)
 
 static SemaphoreHandle_t     s_frame_lock;
 static uint8_t              *s_frame;          /* kopia w PSRAM */
@@ -243,51 +289,53 @@ void cam_net_preview_put(const uint8_t *rgb565, uint32_t len, const flora_ground
         return;      /* poprzednia klatka wciaz wychodzi przez WiFi */
     }
     memcpy(s_frame, rgb565, len);
+    uint8_t *x = s_frame + FRAME_BYTES;
+    memcpy(x, res->sectors, FLORA_GROUND_SECTORS);
+    memcpy(x + FLORA_GROUND_SECTORS, res->first_ring, FLORA_GROUND_SECTORS);
+    memcpy(x + 2 * FLORA_GROUND_SECTORS, res->cell_verdict, sizeof res->cell_verdict);
     s_res = *res;
     s_frame_seq++;
     xSemaphoreGive(s_frame_lock);
 }
 
-/* Konwersja RGB565 (starszy bajt pierwszy) na canvasie, jak w podgladzie
- * glowicy (bringup_cam.c). Pod obrazem odleglosci z 16 wycinkow. */
-static const char PAGE[] =
-    "<!doctype html><meta charset=utf-8><meta name=viewport "
-    "content='width=device-width,initial-scale=1'><title>Flora - kamera przeszkod</title>"
-    "<style>body{margin:0;background:#111;color:#ddd;font:14px system-ui;text-align:center}"
-    "canvas{width:640px;max-width:100%;image-rendering:pixelated}pre{white-space:pre-wrap}</style>"
-    "<canvas id=c></canvas><pre id=s>budze kamere...</pre><script>"
-    "const c=document.getElementById('c'),x=c.getContext('2d'),s=document.getElementById('s');"
-    "async function tick(){try{const r=await fetch('/raw',{cache:'no-store'});"
-    "if(!r.ok)throw await r.text();const w=320,h=240,b=new Uint8Array(await r.arrayBuffer());"
-    "c.width=w;c.height=h;const im=x.createImageData(w,h),d=im.data;"
-    "for(let i=0,j=0,k=0;i<w*h;i++,j+=2,k+=4){const p=b[j],q=b[j+1];"
-    "d[k]=p&0xF8;d[k+1]=((p&7)<<5)|((q&0xE0)>>3);d[k+2]=(q&0x1F)<<3;d[k+3]=255;}"
-    "x.putImageData(im,0,0);"
-    "s.textContent=JSON.stringify(await(await fetch('/status')).json());"
-    "}catch(e){s.textContent='blad: '+e;}setTimeout(tick,500);}tick();</script>";
+extern const char page_start[] asm("_binary_debug_html_start");
+extern const char page_end[]   asm("_binary_debug_html_end");
 
 static esp_err_t page_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html");
-    return httpd_resp_send(req, PAGE, sizeof PAGE - 1);
+    return httpd_resp_send(req, page_start, page_end - page_start - 1);   /* bez zera */
 }
 
+/** Liczba z adresu (?nazwa=123); 0, gdy jej nie ma. */
+static uint32_t query_u32(httpd_req_t *req, const char *key)
+{
+    char q[48], v[12];
+    if (httpd_req_get_url_query_str(req, q, sizeof q) != ESP_OK ||
+        httpd_query_key_value(q, key, v, sizeof v) != ESP_OK) {
+        return 0;
+    }
+    return (uint32_t)strtoul(v, NULL, 10);
+}
+
+/** Klatka nowsza niz ?seq=, inaczej od razu 204. Nie czeka na kamere: serwer
+ *  ma jedno zadanie i na ten czas stanelyby tez stan i logi. */
 static esp_err_t raw_handler(httpd_req_t *req)
 {
-    const uint32_t seq = s_frame_seq;
     s_preview_us = esp_timer_get_time();
-    /* Pobudka kamery trwa ok. 1 s, z proba drugiego zegara dluzej. */
-    for (int i = 0; i < 100 && s_frame_seq == seq; i++) {
-        vTaskDelay(pdMS_TO_TICKS(50));
-    }
-    if (s_frame_seq == seq) {
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
-                                   cam_main_camera_ok() ? "brak klatki"
-                                   : "kamera nie wstala - sprawdz tasme i head/camlog");
-    }
-    httpd_resp_set_type(req, "application/octet-stream");
     xSemaphoreTake(s_frame_lock, portMAX_DELAY);
-    esp_err_t r = httpd_resp_send(req, (const char *)s_frame, FRAME_BYTES);
+    const uint32_t seq = s_frame_seq;
+    esp_err_t r;
+    if (seq == 0 || seq == query_u32(req, "seq")) {
+        httpd_resp_set_status(req, "204 No Content");
+        r = httpd_resp_send(req, NULL, 0);
+    } else {
+        char no[12];
+        snprintf(no, sizeof no, "%" PRIu32, seq);
+        httpd_resp_set_hdr(req, "X-Seq", no);
+        httpd_resp_set_type(req, "application/octet-stream");
+        r = httpd_resp_send(req, (const char *)s_frame, FRAME_BYTES + EXTRA_BYTES);
+    }
     xSemaphoreGive(s_frame_lock);
     s_preview_us = esp_timer_get_time();
     return r;
@@ -295,32 +343,87 @@ static esp_err_t raw_handler(httpd_req_t *req)
 
 static esp_err_t status_handler(httpd_req_t *req)
 {
-    char b[320];
     xSemaphoreTake(s_frame_lock, portMAX_DELAY);
-    const flora_ground_result_t res = s_res;
+    const uint8_t  valid = s_res.valid;
+    const uint16_t lost = s_res.lost_px_permille, unusable = s_res.unusable_cells;
     xSemaphoreGive(s_frame_lock);
-    int n = snprintf(b, sizeof b, "{\"camera_ok\":%s,\"height_mm\":%d,\"valid\":%u,"
-                                  "\"lost_px_promile\":%u,\"cm\":[",
-                     cam_main_camera_ok() ? "true" : "false", cam_net_height_mm(),
-                     res.valid, res.lost_px_permille);
-    for (int i = 0; i < FLORA_GROUND_SECTORS; i++) {
-        n += snprintf(b + n, sizeof b - n, "%s%u", i ? "," : "", res.sectors[i]);
-    }
-    n += snprintf(b + n, sizeof b - n, "],\"pierscien\":[");
-    for (int i = 0; i < FLORA_GROUND_SECTORS; i++) {
-        n += snprintf(b + n, sizeof b - n, "%s%u", i ? "," : "", res.first_ring[i]);
-    }
-    snprintf(b + n, sizeof b - n, "]}");
+
+    cam_main_stats_t m;
+    cam_main_stats(&m);
+    flora_link_stats_t l = { 0 };
+    flora_link_get_stats(s_link, &l);
+    wifi_ap_record_t ap = { 0 };
+    esp_wifi_sta_get_ap_info(&ap);
+    portENTER_CRITICAL(&s_lock);
+    const int64_t left = s_until_us - esp_timer_get_time();
+    portEXIT_CRITICAL(&s_lock);
+    const flora_ground_cfg_t g = FLORA_GROUND_DEFAULT_CFG();
+
+    char b[1024];
+    snprintf(b, sizeof b,
+             "{\"fw\":\"%s\",\"reset\":%d,\"up_ms\":%" PRIu32 ",\"wifi_left_s\":%d,\"rssi\":%d,"
+             "\"mqtt\":%s,\"heap_kb\":%u,\"heap_min_kb\":%u,\"psram_kb\":%u,"
+             "\"camera_ok\":%s,\"active\":%s,\"wanted\":%s,\"frames\":%" PRIu32 ",\"errors\":%" PRIu32 ","
+             "\"grab_ms\":%" PRIu32 ",\"proc_ms\":%" PRIu32 ",\"height_mm\":%d,"
+             "\"valid\":%u,\"lost\":%u,\"unusable\":%u,"
+             "\"rx_ok\":%" PRIu32 ",\"rx_err\":%" PRIu32 ",\"tx\":%" PRIu32 ","
+             "\"geo\":{\"rings\":%u,\"r_in\":%.1f,\"r_out\":%.1f,\"fan\":%.1f,\"forward\":%.1f}}",
+             esp_app_get_description()->version, (int)esp_reset_reason(),
+             (uint32_t)(esp_timer_get_time() / 1000), left > 0 ? (int)(left / 1000000) : 0, ap.rssi,
+             flora_mqtt_is_connected() ? "true" : "false",
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+             (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+             m.camera_ok ? "true" : "false", m.active ? "true" : "false",
+             cam_main_cams_wanted() ? "true" : "false", m.frames, m.errors, m.grab_ms, m.proc_ms,
+             cam_net_height_mm(), valid, lost, unusable, l.frames_ok,
+             l.err_crc + l.err_type + l.err_length + l.err_flags + l.err_version, l.frames_sent,
+             g.rings, g.r_in_px, g.r_out_px, g.fan_deg, g.forward_deg);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, b);
+}
+
+/** Linie logu od numeru ?from=; numer nastepnej w naglowku X-Next. */
+static esp_err_t log_handler(httpd_req_t *req)
+{
+    const uint32_t end = s_log_n;
+    uint32_t n = query_u32(req, "from");
+    if (n > end) {
+        n = 0;                              /* strona sprzed restartu modulu */
+    }
+    if (end - n > LOG_LINES) {
+        n = end - LOG_LINES;
+    }
+    char no[12];
+    snprintf(no, sizeof no, "%" PRIu32, end);
+    httpd_resp_set_hdr(req, "X-Next", no);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    for (; s_log && n < end; n++) {
+        const log_slot_t *l = &s_log[n % LOG_LINES];
+        char line[LOG_LINE + 1];
+        memcpy(line, l->text, LOG_LINE);
+        line[LOG_LINE - 1] = 0;
+        size_t len = strlen(line);
+        if (l->no != n + 1 || len == 0) {
+            continue;                       /* wlasnie nadpisywana */
+        }
+        if (line[len - 1] != '\n') {
+            line[len++] = '\n';
+        }
+        if (httpd_resp_send_chunk(req, line, len) != ESP_OK) {
+            return ESP_FAIL;
+        }
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
 }
 
 static void preview_start(void)
 {
     s_frame_lock = xSemaphoreCreateMutex();
-    uint8_t *buf = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM);
+    uint8_t *buf = heap_caps_malloc(FRAME_BYTES + EXTRA_BYTES, MALLOC_CAP_SPIRAM);
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.lru_purge_enable = true;
+    cfg.stack_size = 6144;
     httpd_handle_t srv;
     if (!s_frame_lock || !buf || httpd_start(&srv, &cfg) != ESP_OK) {
         ESP_LOGW(TAG, "podglad niedostepny");
@@ -332,6 +435,7 @@ static void preview_start(void)
         { .uri = "/",       .method = HTTP_GET, .handler = page_handler },
         { .uri = "/raw",    .method = HTTP_GET, .handler = raw_handler },
         { .uri = "/status", .method = HTTP_GET, .handler = status_handler },
+        { .uri = "/log",    .method = HTTP_GET, .handler = log_handler },
     };
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++) {
         httpd_register_uri_handler(srv, &uris[i]);
@@ -373,7 +477,6 @@ static void net_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(200));
     }
     take_messages();
-    s_on = true;
     ESP_LOGI(TAG, "WiFi wlaczone na zadanie");
     static const flora_net_cfg_t cfg = {
         .client_id    = "flora-cam",
@@ -417,6 +520,7 @@ void cam_net_early(void)
     if (flora_diag_init(&diag) != ESP_OK) {
         ESP_LOGW(TAG, "diagnostyka zdalna niedostepna - logi tylko przez USB");
     }
+    log_start();      /* po flora_diag: nasz hak wola jego */
     static const flora_ota_cfg_t ota = {
         .version_prefix = "cam-v",
         .dir            = "cam",
@@ -428,6 +532,7 @@ void cam_net_early(void)
 
 void cam_net_start(flora_link_handle_t link)
 {
+    s_link = link;
     flora_link_on(link, FLORA_MSG_WIFI, on_wifi, NULL);
     flora_link_on(link, FLORA_MSG_ROBOT, on_robot, NULL);
     if (xTaskCreate(net_task, "cam_net", 6144, NULL, 4, NULL) != pdPASS) {

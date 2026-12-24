@@ -61,6 +61,7 @@ static void on_link_state(bool up, void *ctx)
  * status_task - 32-bitowe zapisy na S3 sa niepodzielne, mutex zbedny. */
 static volatile uint32_t s_frames_total;
 static volatile uint32_t s_errors_total;
+static volatile uint32_t s_grab_ms, s_proc_ms;
 static volatile bool     s_camera_ok;
 static volatile bool     s_active;
 static volatile uint32_t s_cams;
@@ -89,7 +90,14 @@ bool cam_main_cams_wanted(void)
            esp_timer_get_time() - s_cams_us < (int64_t)FLORA_CAMS_TIMEOUT_MS * 1000;
 }
 
-bool cam_main_camera_ok(void) { return s_camera_ok; }
+void cam_main_stats(cam_main_stats_t *out)
+{
+    *out = (cam_main_stats_t){
+        .camera_ok = s_camera_ok, .active  = s_active,
+        .frames    = s_frames_total, .errors = s_errors_total,
+        .grab_ms   = s_grab_ms, .proc_ms = s_proc_ms,
+    };
+}
 
 static bool wanted(void) { return cam_main_cams_wanted() || cam_net_preview_wanted(); }
 
@@ -188,9 +196,11 @@ static void obstacles_task(void *arg)
         frames++;
         s_frames_total = frames;
 
+        s_grab_ms = (uint32_t)((t_grabbed - t0) / 1000);
+        s_proc_ms = (uint32_t)((t_done - t_grabbed) / 1000);
         sum_ms   += (uint32_t)((t_done - t0) / 1000);
-        sum_grab += (uint32_t)((t_grabbed - t0) / 1000);
-        sum_proc += (uint32_t)((t_done - t_grabbed) / 1000);
+        sum_grab += s_grab_ms;
+        sum_proc += s_proc_ms;
         measured++;
 
         flora_obstacles_t msg = {

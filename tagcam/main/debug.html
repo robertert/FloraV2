@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flora - kamera przeszkod</title>
+<style>
+body{margin:0;padding:12px;background:#14171a;color:#dde2e6;font:14px/1.4 system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,640px) minmax(280px,1fr);gap:16px;max-width:1200px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:16px 0 6px;color:#9aa5ae}
+canvas{width:100%;background:#000;display:block;border-radius:6px}
+table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-top:1px solid #2a3036;vertical-align:top}
+td:first-child{white-space:nowrap}td:nth-child(2){font-weight:600;white-space:nowrap}
+.ok{color:#5fd38a}.bad{color:#ff7b72}.warn{color:#f0c14b}.off{color:#8b96a0}
+pre{background:#0c0e10;padding:8px;border-radius:6px;height:320px;overflow:auto;margin:0;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap}
+label{margin-right:12px}button,select{background:#2a3036;color:inherit;border:1px solid #444c54;border-radius:4px;padding:4px 8px}
+#note{color:#9aa5ae;margin:6px 0}
+</style>
+<main>
+<section>
+<h1>Kamera przeszkod</h1>
+<canvas id="c" width="640" height="480"></canvas>
+<p id="note">laczenie...</p>
+<label><input type="checkbox" id="live" checked> obraz (budzi kamere)</label>
+<label><input type="checkbox" id="over" checked> nakladka detektora</label>
+<button id="save">zapisz PNG</button>
+<p><span class="ok">zielone</span> - podloze, <span class="bad">czerwone</span> - przeszkoda,
+<span class="warn">zolte</span> - nie wiem (za ciemno albo przeswietlone). Liczba na obwodzie to odleglosc w cm:
+"-" czysto, "?" nie wiadomo ile. Przod robota wedlug detektora jest po prawej stronie obrazu.</p>
+</section>
+<section>
+<h2 style="margin-top:0">Co dziala</h2>
+<table id="t"></table>
+</section>
+<section style="grid-column:1/-1">
+<h2>Logi od startu modulu
+<select id="lvl"><option value="EWI">wszystkie</option><option value="EW">ostrzezenia i bledy</option></select>
+<label><input type="checkbox" id="follow" checked> przewijaj</label></h2>
+<pre id="log"></pre>
+</section>
+</main>
+<script>
+const $=i=>document.getElementById(i),W=320,H=240,FRAME=W*H*2;
+const cv=$('c'),cx=cv.getContext('2d'),small=document.createElement('canvas');
+small.width=W;small.height=H;const sx=small.getContext('2d');
+const RESET={1:'wlaczenie zasilania',3:'restart programu',4:'AWARIA PROGRAMU',5:'watchdog',6:'watchdog (zadanie)',7:'watchdog',9:'SPADEK NAPIECIA',11:'USB'};
+let st=null,prev=null,fps=null,seq=0,lastFrame=0,det=null,lines=[],next=0;
+const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  try{return await fetch(u,{cache:'no-store',signal:c.signal})}finally{clearTimeout(t)}};
+
+function draw(){
+  cx.imageSmoothingEnabled=false;cx.drawImage(small,0,0,cv.width,cv.height);
+  if(!det||!st||!$('over').checked)return;
+  const g=st.geo,k=cv.width/W,mx=(W-1)/2*k,my=(H-1)/2*k,rad=Math.PI/180;
+  const a=s=>(g.forward-g.fan/2+s*g.fan/16)*rad,r=i=>(g.r_in+i*(g.r_out-g.r_in)/g.rings)*k;
+  const col={1:'rgba(240,193,75,.45)',2:'rgba(95,211,138,.18)',3:'rgba(255,80,70,.5)'};
+  cx.font='bold 13px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+  for(let s=0;s<16;s++){
+    for(let i=0;i<g.rings;i++){const v=det.cells[i*16+s];if(!v)continue;
+      cx.beginPath();cx.arc(mx,my,r(i),a(s),a(s+1));cx.arc(mx,my,r(i+1),a(s+1),a(s),true);cx.closePath();
+      cx.fillStyle=col[v];cx.fill();cx.strokeStyle='rgba(0,0,0,.25)';cx.stroke();}
+    const cm=det.cm[s],ring=det.ring[s],m=a(s+.5);
+    const txt=ring!==255&&cm===0?'?':cm===254?'-':cm===0?'?':cm;
+    const R=Math.min(r(g.rings)-12,Math.abs((my-12)/(Math.sin(m)||1e-6)));
+    cx.lineWidth=3;cx.strokeStyle='#000';const X=mx+R*Math.cos(m),Y=my+R*Math.sin(m);
+    cx.strokeText(txt,X,Y);cx.fillStyle='#fff';cx.fillText(txt,X,Y);cx.lineWidth=1;}
+}
+async function image(){
+  if($('live').checked)try{
+    const q=await get('/raw?seq='+seq);
+    if(q.status===200){
+      const b=new Uint8Array(await q.arrayBuffer());seq=+q.headers.get('X-Seq');
+      const im=sx.createImageData(W,H),d=im.data;
+      for(let j=0,k=0;j<FRAME;j+=2,k+=4){const p=b[j],e=b[j+1];
+        d[k]=p&0xF8;d[k+1]=((p&7)<<5)|((e&0xE0)>>3);d[k+2]=(e&0x1F)<<3;d[k+3]=255;}
+      sx.putImageData(im,0,0);
+      det={cm:b.subarray(FRAME,FRAME+16),ring:b.subarray(FRAME+16,FRAME+32),cells:b.subarray(FRAME+32)};
+      lastFrame=Date.now();draw();
+    }
+    const age=(Date.now()-lastFrame)/1000;
+    $('note').textContent=!lastFrame?'budze kamere (ok. 4 s)...':age>3?'brak nowej klatki od '+age.toFixed(0)+' s':'obraz na zywo';
+  }catch(e){$('note').textContent='brak odpowiedzi modulu: '+e}
+  else $('note').textContent='obraz zatrzymany - kamera moze spac';
+  setTimeout(image,250);
+}
+function row(name,cls,val,info){const r=$('t').insertRow();
+  for(const[x,c]of[[name,''],[val,cls],[info,'off']]){const d=r.insertCell();d.textContent=x;d.className=c}}
+function table(){
+  const s=st;$('t').replaceChildren();
+  row('Kamera',s.camera_ok?'ok':'bad',s.camera_ok?(s.active?'pracuje':'sprawna, spi'):'NIE WSTALA',
+    s.camera_ok?'':'sprawdz tasme (styki do dolu) i logi');
+  row('Klatki',!s.active||fps===null?'off':fps>0?'ok':'bad',!s.active?'-':fps===null?'mierze...':fps.toFixed(1)+' / s',
+    'razem '+s.frames+', bledow '+s.errors+', pobranie '+s.grab_ms+' ms, liczenie '+s.proc_ms+' ms');
+  row('Obraz',!s.frames?'off':s.valid?'ok':'bad',!s.frames?'-':s.valid?'wystarczajacy':'ZLY',
+    'odrzucone piksele '+(s.lost/10).toFixed(1)+'%, slepe pola '+s.unusable);
+  row('Wysokosc kamery',s.height_mm>0?'ok':'bad',s.height_mm>0?s.height_mm+' mm':'BRAK',
+    s.height_mm>0?'':'bez niej nie ma odleglosci; ustaw w panelu: Serwis, Modul kamery');
+  row('Glowica (kabel)',s.rx_ok>0?(s.rx_err>s.rx_ok/20?'warn':'ok'):'bad',s.rx_ok>0?'slychac':'CISZA',
+    'odebrane '+s.rx_ok+', uszkodzone '+s.rx_err+', wyslane '+s.tx);
+  row('Bryla chce kamery','off',s.wanted?'tak':'nie','tak = jazda albo cmd/cams');
+  row('WiFi',s.rssi>-70?'ok':'warn',s.rssi+' dBm','wylaczy sie za '+Math.ceil(s.wifi_left_s/60)+' min');
+  row('Serwer MQTT',s.mqtt?'ok':'bad',s.mqtt?'polaczony':'BRAK','');
+  row('Pamiec',s.heap_min_kb>30?'ok':'warn',s.heap_kb+' kB','najmniej od startu '+s.heap_min_kb+' kB, PSRAM '+s.psram_kb+' kB');
+  row('Program','off',s.fw,'dziala '+Math.floor(s.up_ms/60000)+' min, ostatni start: '+(RESET[s.reset]||s.reset));
+}
+function showLog(){const k=$('lvl').value,p=$('log');p.replaceChildren();
+  for(const l of lines){if(!k.includes(l[0])&&k!=='EWI')continue;
+    const e=document.createElement('span');e.textContent=l+'\n';e.className=l[0]==='E'?'bad':l[0]==='W'?'warn':'';p.append(e)}
+  if($('follow').checked)p.scrollTop=p.scrollHeight}
+async function status(){
+  try{
+    st=await(await get('/status')).json();
+    if(prev&&st.up_ms<prev.up_ms){next=0;lines=[];seq=0;prev=null;fps=null}
+    if(prev&&st.up_ms>prev.up_ms)fps=(st.frames-prev.frames)*1000/(st.up_ms-prev.up_ms);
+    if(!prev&&det)draw();
+    prev=st;table();
+    const q=await get('/log?from='+next),t=await q.text();next=+q.headers.get('X-Next');
+    if(t){lines=lines.concat(t.split('\n').filter(Boolean)).slice(-1000);showLog()}
+  }catch(e){$('t').replaceChildren();row('Modul','bad','NIE ODPOWIADA','WiFi moglo sie wylaczyc - wlacz je w panelu')}
+  setTimeout(status,1000);
+}
+$('over').onchange=draw;$('lvl').onchange=showLog;
+$('save').onclick=()=>{const a=document.createElement('a');a.download='kamera-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';a.href=cv.toDataURL();a.click()};
+image();status();
+</script>
+</html>
