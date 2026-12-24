@@ -37,10 +37,11 @@ flora_ina226_handle_t hub_telemetry_ina(void);
 uint32_t hub_telemetry_pump_last_ms(void);
 
 /**
- * Najblizsze echo dalmierza `index` (0 = A przod lewy, 1 = B przod prawy,
- * 2 = C tyl) z okna ostatnich pomiarow [mm]. NAN, gdy w oknie nie ma zadnego
+ * Najblizsze potwierdzone echo dalmierza `index` (0 = A przod lewy, 1 = B przod prawy,
+ * 2 = C tyl) z okna ostatnich pomiarow [mm]. NAN, gdy w oknie sa mniej niz 2
  * echa, dalmierz jest wylaczony z testu (cmd/sonar) albo niedostepny.
- * Minimum, nie mediana: dla weta napedu grozny jest odczyt za daleki.
+ * Drugie najmniejsze, nie mediana: dla weta napedu grozny jest odczyt za
+ * daleki, a samo minimum przepuszczalo kazdy pojedynczy falszywy pomiar.
  */
 float hub_telemetry_sonar_near(int index);
 

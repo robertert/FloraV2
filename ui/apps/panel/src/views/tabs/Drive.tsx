@@ -85,7 +85,7 @@ export function DriveTab() {
         <div className="sonars">{SONARS.map((s) => <Sonar key={s.k} k={s.k} where={s.where} d={sonar} />)}</div>
         <p className="note">
           Zbliz dlon do czujnika - jego kafelek mignie. Strefa martwa ponizej 20 cm daje "za blisko".
-          Duza liczba to mediana z 5 pomiarow (0,5 s), "najblizej" to minimum z nich - tego uzywa straznik napedu.</p>
+          Duza liczba to mediana z 5 pomiarow (0,5 s), "najblizej" to minimum z nich. Straznik napedu bierze drugi najblizszy, zeby pojedynczy blad go nie zatrzymal.</p>
       </Card>
     </div>
   );

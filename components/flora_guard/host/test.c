@@ -23,10 +23,11 @@ static void check(int ok, const char *what)
 /** Wejscie "wszystko dobrze": swieze dane, czysto, plasko, pelna bateria. */
 static flora_guard_in_t good(uint32_t now)
 {
+    static uint32_t seq;   /* kazde wejscie to nowa ramka kamery */
     flora_guard_in_t in = {
         .now_ms = now,
         .att_valid = true, .att_age_ms = 50,
-        .obs_valid = true, .obs_age_ms = 100,
+        .obs_valid = true, .obs_age_ms = 100, .obs_seq = ++seq,
         .bus_v_valid = true, .bus_v = 13.2f,
     };
     memset(in.sectors, FLORA_GUARD_SECTOR_CLEAR, sizeof in.sectors);
@@ -96,6 +97,44 @@ int main(void)
     in.sectors[15] = FLORA_GUARD_SECTOR_UNKNOWN;
     o = flora_guard_update(&g, &in);
     check(o.allow_fwd, "nie wiem tylko na skrajach: jedzie");
+
+    /* --- kamera: glosowanie 2 z 3 ramek --- */
+    flora_guard_init(&g, &cfg);
+    for (int i = 0; i < 3; i++) {
+        in = good(1000 + 250 * i);
+        flora_guard_update(&g, &in);
+    }
+    in = good(1750);
+    in.sectors[8] = 25;
+    o = flora_guard_update(&g, &in);
+    check(o.allow_fwd && o.front_mm < 0.0f, "jedna zla ramka: jedzie");
+    in.now_ms = 1800;
+    o = flora_guard_update(&g, &in);
+    check(o.allow_fwd, "ta sama ramka drugi raz sie nie liczy");
+    in = good(2000);
+    in.sectors[7] = 25;                      /* sasiedni wycinek tez potwierdza */
+    o = flora_guard_update(&g, &in);
+    check(!o.allow_fwd && fabsf(o.front_mm - 249.0f) < 2.0f, "druga zla ramka: stop");
+    flora_guard_init(&g, &cfg);
+    for (int i = 0; i < 3; i++) {
+        in = good(1000 + 250 * i);
+        flora_guard_update(&g, &in);
+    }
+    in = good(1750);
+    in.sectors[8] = FLORA_GUARD_SECTOR_UNKNOWN;
+    o = flora_guard_update(&g, &in);
+    check(o.allow_fwd, "jedno nie wiem: jedzie");
+    in = good(2000);
+    in.sectors[8] = FLORA_GUARD_SECTOR_UNKNOWN;
+    o = flora_guard_update(&g, &in);
+    check(!o.allow_fwd, "drugie nie wiem: stop");
+    in = good(2250);
+    in.obs_age_ms = 1500;
+    flora_guard_update(&g, &in);
+    in = good(3500);
+    in.sectors[8] = 25;
+    o = flora_guard_update(&g, &in);
+    check(!o.allow_fwd, "pierwsza ramka po przerwie: jedna zla wystarcza");
 
     /* --- kamera: stara ramka albo brak --- */
     flora_guard_init(&g, &cfg);
@@ -206,7 +245,7 @@ int main(void)
     in = good(0x00000050u);                  /* 336 ms pozniej, po zawinieciu */
     o = flora_guard_update(&g, &in);
     check(!o.allow_fwd, "zawijanie zegara: podtrzymanie trzyma");
-    in = good(0x00000200u);
+    in = good(0x00000300u);                  /* > 500 ms od drugiej ramki, 2 z 3 juz czyste */
     o = flora_guard_update(&g, &in);
     check(o.allow_fwd, "zawijanie zegara: puszcza po release_ms");
 

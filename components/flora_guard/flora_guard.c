@@ -65,6 +65,43 @@ static float nearer(float a, float b)
     return a < b ? a : b;
 }
 
+/**
+ * Glosowanie po ramkach. Pojedynczy falszywy wycinek albo "nie wiem"
+ * z jednej klatki nie zatrzymuje, potwierdzony nastepna - tak (ok. 0,25 s,
+ * przy 150 mm/s niecale 4 cm). Do trzeciej ramki po obudzeniu kamery
+ * wystarcza jedna zla: jeszcze nie wiadomo, ktora sie myli.
+ */
+static bool cam_blocked(flora_guard_t *g, const flora_guard_in_t *in, float *front)
+{
+    const flora_guard_cfg_t *c = &g->cfg;
+    if (g->cam_n == 0 || in->obs_seq != g->cam_seq) {
+        g->cam_seq = in->obs_seq;
+        g->cam_mm[g->cam_head] = cam_front(c, in->sectors, &g->cam_blind[g->cam_head]);
+        g->cam_head = (g->cam_head + 1) % FLORA_GUARD_CAM_VOTE;
+        if (g->cam_n < FLORA_GUARD_CAM_VOTE) {
+            g->cam_n++;
+        }
+    }
+    /* Najblizsza i druga najblizsza odleglosc z ramek. */
+    float d1 = -1.0f, d2 = -1.0f;
+    int bad = 0;
+    for (int i = 0; i < g->cam_n; i++) {
+        const float d = g->cam_mm[i];
+        if (g->cam_blind[i] || (d >= 0.0f && d < c->stop_front_mm)) {
+            bad++;
+        }
+        if (d >= 0.0f && (d1 < 0.0f || d < d1)) {
+            d2 = d1;
+            d1 = d;
+        } else if (d >= 0.0f && (d2 < 0.0f || d < d2)) {
+            d2 = d;
+        }
+    }
+    const bool full = g->cam_n == FLORA_GUARD_CAM_VOTE;
+    *front = full ? d2 : d1;
+    return bad >= (full ? 2 : 1);
+}
+
 /** Blokada z podtrzymaniem: surowa blokada teraz albo w ostatnich release_ms. */
 static bool held(flora_guard_t *g, int dir, bool raw, uint32_t now)
 {
@@ -95,13 +132,15 @@ flora_guard_out_t flora_guard_update(flora_guard_t *g, const flora_guard_in_t *i
 
     if (c->mask & FLORA_GUARD_CAM) {
         const bool fresh = in->obs_valid && in->obs_age_ms <= c->obs_max_age_ms;
-        bool blind = true;
         float d = -1.0f;
+        bool stop = true;
         if (fresh) {
-            d = cam_front(c, in->sectors, &blind);
+            stop = cam_blocked(g, in, &d);
+        } else {
+            g->cam_n = g->cam_head = 0;   /* stare ramki nie glosuja */
         }
         o.front_mm = nearer(o.front_mm, d);
-        if (blind || (d >= 0.0f && d < c->stop_front_mm)) {
+        if (stop) {
             blk_fwd = true;
             o.reasons |= FLORA_GUARD_CAM;
         }

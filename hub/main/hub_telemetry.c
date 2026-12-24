@@ -531,16 +531,25 @@ float hub_telemetry_sonar_near(int index)
     if (sel >= 0 && sel != index) {
         return NAN;
     }
-    float near = NAN;
+    /* Drugie najblizsze echo z okna: pojedynczy falszywy pomiar odpada,
+     * prawdziwa przeszkode potwierdza nastepny po 0,1 s. */
+    float near = NAN, second = NAN;
     xSemaphoreTake(s_sonar_lock, portMAX_DELAY);
     const sonar_hist_t *h = &s_sonar[index];
     for (int k = 0; k < h->filled; k++) {
-        if (!isnan(h->mm[k]) && (isnan(near) || h->mm[k] < near)) {
-            near = h->mm[k];
+        const float v = h->mm[k];
+        if (isnan(v)) {
+            continue;
+        }
+        if (isnan(near) || v < near) {
+            second = near;
+            near = v;
+        } else if (isnan(second) || v < second) {
+            second = v;
         }
     }
     xSemaphoreGive(s_sonar_lock);
-    return near;
+    return second;
 }
 
 esp_err_t hub_telemetry_soil_read(float *pct)

@@ -246,6 +246,7 @@ static void safety_task(void *arg)
             .pitch_deg  = att.pitch_cdeg / 100.0f,
             .roll_deg   = att.roll_cdeg / 100.0f,
             .obs_valid  = have_obs && obs.valid,
+            .obs_seq    = seq_obs,
             .obs_age_ms = have_obs ? (uint32_t)((now - obs_us) / 1000) : 0,
         };
         memcpy(in.sectors, obs.sectors, sizeof in.sectors);

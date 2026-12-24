@@ -41,6 +41,7 @@ extern "C" {
 
 #define FLORA_GUARD_SECTORS 16
 #define FLORA_GUARD_SONARS  3
+#define FLORA_GUARD_CAM_VOTE 3
 
 /** Znaczenie wartosci w sektorze - jak w flora_msgs.h (FLORA_OBSTACLE_*). */
 #define FLORA_GUARD_SECTOR_UNKNOWN 0
@@ -115,9 +116,10 @@ typedef struct {
 
     bool     obs_valid;      /**< jest ramka i jej pole valid != 0 */
     uint32_t obs_age_ms;
+    uint32_t obs_seq;        /**< inny numer = nowa ramka (glosowanie 2 z 3) */
     uint8_t  sectors[FLORA_GUARD_SECTORS];  /**< od lewej do prawej */
 
-    /** Najblizsze echo z okna filtra [mm]; NAN = brak echa. */
+    /** Najblizsze POTWIERDZONE echo z okna filtra [mm]; NAN = brak echa. */
     float    sonar_mm[FLORA_GUARD_SONARS];
 
     bool     bus_v_valid;
@@ -137,6 +139,11 @@ typedef struct {
 
 typedef struct {
     flora_guard_cfg_t cfg;
+    /* Ostatnie ramki kamery: jedna zla nie blokuje, dopiero 2 z 3. */
+    float    cam_mm[FLORA_GUARD_CAM_VOTE];     /**< < 0 = korytarz czysty */
+    bool     cam_blind[FLORA_GUARD_CAM_VOTE];
+    uint8_t  cam_n, cam_head;
+    uint32_t cam_seq;
     bool     tilt_active;
     bool     v_active;
     bool     v_low;          /**< napiecie pod progiem, trwa odliczanie */
