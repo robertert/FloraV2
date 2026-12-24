@@ -50,6 +50,8 @@ int main(int argc, char **argv)
             cfg.ring_cover = (float)atof(argv[++i]); first = i + 1;
         } else if (!strcmp(argv[i], "--height-mm") && i + 1 < argc) {
             cfg.cam_height_mm = (float)atof(argv[++i]); first = i + 1;
+        } else if (!strcmp(argv[i], "--forward") && i + 1 < argc) {
+            cfg.forward_deg = (float)atof(argv[++i]); first = i + 1;
         } else if (!strcmp(argv[i], "--memory") && i + 1 < argc) {
             cfg.memory = (uint8_t)atoi(argv[++i]); first = i + 1;
         } else {

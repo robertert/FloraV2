@@ -141,23 +141,21 @@ BRIGHT_DEFAULT = 246      # kanal powyzej tego to przester
 
 
 class CellFeatures:
-    __slots__ = ("hist", "n", "dark", "bright", "y_sum", "y2_sum")
+    __slots__ = ("hist", "n", "dark", "bright", "rs", "gs", "bs")
 
     def __init__(self):
         self.hist = [0] * (CHROMA_BINS * CHROMA_BINS)
         self.n = 0
         self.dark = 0
         self.bright = 0
-        self.y_sum = 0
-        self.y2_sum = 0
+        self.rs = self.gs = self.bs = 0
 
-    def texture(self):
-        """Odchylenie standardowe jasnosci w komorce."""
-        if self.n < 8:
-            return 0.0
-        mean = self.y_sum / self.n
-        var = self.y2_sum / self.n - mean * mean
-        return math.sqrt(var) if var > 0 else 0.0
+    def tone(self):
+        """Srednia barwa: udzial R i B w promilach oraz jasnosc."""
+        s = self.rs + self.gs + self.bs
+        if not s or not self.n:
+            return (0, 0, 0)
+        return (self.rs * 1000 // s, self.bs * 1000 // s, s // self.n)
 
     def covered(self):
         """Czy komorka w ogole ma piksele w kadrze.
@@ -182,33 +180,70 @@ class CellFeatures:
         return (self.dark + self.bright) / total < 0.5
 
 
+# Te same wartosci co w flora_ground.c - zmieniac razem.
+BLOCK_PX = 4
+INNER_TONE = 150
+FAR_TONE = 170
+SIDE_NEAR, SIDE_FAR = 2, 5
+SIDE_TONE = 40
+SIDE_DARKER_PCT = 85
+
+
 def extract(grid, r, g, b, dark=DARK_DEFAULT, bright=BRIGHT_DEFAULT):
+    """Barwa liczona ze sredniej bloku, bo szum jednego piksela ja rozrzuca."""
     cells = [CellFeatures() for _ in range(grid.cells)]
-    cm = grid.cellmap
+    w, h, half = grid.w, grid.h, BLOCK_PX // 2
     scale = CHROMA_BINS - 1
-    for i in range(grid.w * grid.h):
-        c = cm[i]
-        if c < 0:
-            continue
-        f = cells[c]
-        ri, gi, bi = r[i], g[i], b[i]
-        if ri > bright or gi > bright or bi > bright:
-            f.bright += 1
-            continue
-        s = ri + gi + bi
-        if s < dark:
-            f.dark += 1
-            continue
-        # Chromatycznosc znormalizowana: niewrazliwa na jasnosc, wiec
-        # ten sam beton w sloncu i w cieniu wpada do tego samego kubelka.
-        rb = (ri * scale) // s
-        gb = (gi * scale) // s
-        f.hist[gb * CHROMA_BINS + rb] += 1
-        y = (ri + 2 * gi + bi) >> 2
-        f.y_sum += y
-        f.y2_sum += y * y
-        f.n += 1
+    for by in range(0, h, BLOCK_PX):
+        for bx in range(0, w, BLOCK_PX):
+            c = grid.cellmap[min(by + half, h - 1) * w + min(bx + half, w - 1)]
+            if c < 0:
+                continue
+            f = cells[c]
+            px = [y * w + x for y in range(by, min(by + BLOCK_PX, h))
+                  for x in range(bx, min(bx + BLOCK_PX, w))]
+            k = len(px)
+            if 2 * sum(max(r[i], g[i], b[i]) > bright for i in px) > k:
+                f.bright += k
+                continue
+            rs, gs, bs = (sum(ch[i] for i in px) for ch in (r, g, b))
+            s = rs + gs + bs
+            if s < dark * k:
+                f.dark += k
+                continue
+            f.hist[(gs * scale // s) * CHROMA_BINS + rs * scale // s] += k
+            f.rs += rs
+            f.gs += gs
+            f.bs += bs
+            f.n += k
     return cells
+
+
+def dist2(a, b):
+    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+
+def tone_median(cells):
+    """Mediana barwy (R, B w promilach, jasnosc) i liczba komorek."""
+    t = [f.tone() for f in cells if f.usable() and f.n >= 16]
+    if not t:
+        return None, 0
+    return tuple(sorted(v)[len(t) // 2] for v in zip(*t)), len(t)
+
+
+def stands_out(grid, cells, ring, s):
+    """Ciemniejsza i innej barwy niz podloga po OBU stronach; patrz wersja C."""
+    def side(a, z):
+        t, n = tone_median([cells[grid.cell(i, ring)] for i in range(a, z + 1)
+                            if 0 <= i < grid.sectors])
+        return t if n >= 2 else None
+    l, p = side(s - SIDE_FAR, s - SIDE_NEAR), side(s + SIDE_NEAR, s + SIDE_FAR)
+    if not l or not p:
+        return False
+    t = cells[grid.cell(s, ring)].tone()
+    return (t[2] * 100 < l[2] * SIDE_DARKER_PCT and t[2] * 100 < p[2] * SIDE_DARKER_PCT
+            and dist2(t, l) > SIDE_TONE ** 2 and dist2(t, p) > SIDE_TONE ** 2
+            and (t[0] - l[0]) * (t[0] - p[0]) + (t[1] - l[1]) * (t[1] - p[1]) > 0)
 
 
 # ----------------------------------------------------------- wzorzec ziemi ---
@@ -229,10 +264,9 @@ class GroundRef:
     czyli jest to ta sama bramka na rozmiar, ktora jest w planie.
     """
 
-    def __init__(self, mask, total, tex_median):
+    def __init__(self, mask, total):
         self.mask = mask
         self.total = total
-        self.tex_median = tex_median
 
     @staticmethod
     def from_hist(hist, total, cover):
@@ -249,7 +283,7 @@ class GroundRef:
             acc += hist[k]
             if acc >= cover * total:
                 break
-        return GroundRef(bytes(mask), total, 0.0)
+        return GroundRef(bytes(mask), total)
 
     @staticmethod
     def from_dominant(cells, idxs, cover):
@@ -269,7 +303,6 @@ class GroundRef:
         """
         hist = [0] * (CHROMA_BINS * CHROMA_BINS)
         total = 0
-        tex = []
         for i in idxs:
             f = cells[i]
             if not f.usable():
@@ -277,8 +310,7 @@ class GroundRef:
             for k, v in enumerate(f.hist):
                 hist[k] += v
             total += f.n
-            tex.append(f.texture())
-        if total < 64 or not tex:
+        if total < 64:
             return None
         order = sorted(range(len(hist)), key=lambda k: hist[k], reverse=True)
         mask = bytearray(len(hist))
@@ -290,14 +322,12 @@ class GroundRef:
             acc += hist[k]
             if acc >= cover * total:
                 break
-        tex.sort()
-        return GroundRef(bytes(mask), total, tex[len(tex) // 2])
+        return GroundRef(bytes(mask), total)
 
     @staticmethod
     def from_cells(cells, idxs, floor=0.002):
         hist = [0] * (CHROMA_BINS * CHROMA_BINS)
         total = 0
-        tex = []
         for i in idxs:
             f = cells[i]
             if not f.usable():
@@ -305,16 +335,14 @@ class GroundRef:
             for k, v in enumerate(f.hist):
                 hist[k] += v
             total += f.n
-            tex.append(f.texture())
-        if total < 64 or not tex:
+        if total < 64:
             return None
         # Kubelek jest "podlozem", gdy w pierscieniu odniesienia wystapil
         # istotnie, a nie raz na krzyz. Prog odsiewa szum czujnika, ktory
         # rozmazuje chromatycznosc na sasiednie kubelki.
         cut = max(2.0, floor * total)
         mask = bytes(1 if v >= cut else 0 for v in hist)
-        tex.sort()
-        return GroundRef(mask, total, tex[len(tex) // 2])
+        return GroundRef(mask, total)
 
     def match(self, f):
         """Udzial pikseli komorki, ktorych chromatycznosc jest podlozem."""
@@ -502,6 +530,10 @@ def process(grid, buf, refs, args):
     # robot wlasnie jedzie.
     inner = [grid.cell(s, ring) for ring in range(min(2, grid.rings))
              for s in range(grid.sectors)]
+    # Przeszkoda tuz przy robocie nie moze wejsc do wzorca podlogi.
+    floor, floor_n = tone_median([cells[i] for i in inner])
+    if floor_n:
+        inner = [i for i in inner if dist2(cells[i].tone(), floor) <= INNER_TONE ** 2]
     ref = GroundRef.from_cells(cells, inner)
     if ref:
         refs.append(ref)        # pamiec kilku podlozy: deque z maxlen
@@ -571,6 +603,10 @@ def process(grid, buf, refs, args):
                 best = max([best] + [rf.match(f) for rf in refs])
         else:
             best = max(rf.match(f) for rf in refs)
+        t = f.tone()
+        if ((floor_n and t[2] <= floor[2] and dist2(t, floor) > FAR_TONE ** 2)
+                or stands_out(grid, cells, c // grid.sectors, c % grid.sectors)):
+            best = 0.0
         scores[c] = best
         verdict[c] = "ground" if best >= args.thr else "obstacle"
 

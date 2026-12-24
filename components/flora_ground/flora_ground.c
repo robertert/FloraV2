@@ -24,16 +24,27 @@
  * maja krotsze pierscienie i to jest normalne, nie slepota. */
 #define MIN_CELL_PX 16
 
+/* Progi dobrane 24.12.2026 na 13 klatkach pustej podlogi (kamera w maszcie,
+ * slabe swiatlo), nagraniach z listopada i DWOCH klatkach z noga odtworzonych
+ * ze zrzutow ekranu. Barwa w promilach udzialu kanalu. */
+#define BLOCK_PX        4       /* usrednianie szumu przed liczeniem barwy */
+#define INNER_TONE      150     /* dalej od mediany = nie podloga pod robotem */
+#define FAR_TONE        170     /* dalej od mediany = na pewno nie podloga */
+#define SIDE_NEAR       2       /* sasiedzi: od 2 do 5 wycinkow w bok */
+#define SIDE_FAR        5
+#define SIDE_TONE       40
+#define SIDE_DARKER_PCT 85
+
 typedef struct {
     uint16_t hist[HIST_SIZE];
     uint32_t n, dark, bright;
-    uint32_t y_sum, y2_sum;
+    uint32_t rs, gs, bs;        /**< sumy kanalow, do sredniej barwy */
 } cell_t;
 
 typedef struct {
     uint8_t mask[HIST_SIZE];    /**< ktore kubelki barwy sa podlozem */
     uint8_t valid;
-} ref_t;
+} __attribute__((aligned(4))) ref_t;    /* za nim w arenie leza tablice uint32_t */
 
 static struct {
     flora_ground_cfg_t cfg;
@@ -188,45 +199,147 @@ static void extract(const uint8_t *buf)
 {
     memset(g.cell, 0, (size_t)g.cells * sizeof(cell_t));
 
-    const uint32_t px = (uint32_t)g.cfg.width * g.cfg.height;
+    const int w = g.cfg.width, h = g.cfg.height;
     const uint16_t dark = g.cfg.dark_sum;
     const uint8_t  bright = g.cfg.bright;
 
-    for (uint32_t i = 0; i < px; i++) {
-        const int16_t ci = g.cellmap[i];
-        if (ci < 0) {
-            continue;
+    /* Najpierw srednia z bloku, potem barwa: przy slabym swietle szum jednego
+     * piksela rozrzuca go po calej tablicy barw i przeszkoda wyglada jak
+     * podloga. Blok nalezy do komorki, w ktorej lezy jego srodek. */
+    for (int by = 0; by < h; by += BLOCK_PX) {
+        for (int bx = 0; bx < w; bx += BLOCK_PX) {
+            const int cy = (by + BLOCK_PX / 2 < h) ? by + BLOCK_PX / 2 : h - 1;
+            const int cx = (bx + BLOCK_PX / 2 < w) ? bx + BLOCK_PX / 2 : w - 1;
+            const int16_t ci = g.cellmap[cy * w + cx];
+            if (ci < 0) {
+                continue;
+            }
+            cell_t *c = &g.cell[ci];
+
+            uint32_t r = 0, gg = 0, b = 0, k = 0, over = 0;
+            for (int y = by; y < by + BLOCK_PX && y < h; y++) {
+                const uint8_t *q = &buf[2 * (y * w + bx)];
+                for (int x = bx; x < bx + BLOCK_PX && x < w; x++, q += 2) {
+                    /* RGB565 big-endian, jak w conversions/to_bmp.c. */
+                    const uint16_t pr = q[0] & 0xF8;
+                    const uint16_t pg = ((q[0] & 0x07) << 5) | ((q[1] & 0xE0) >> 3);
+                    const uint16_t pb = (q[1] & 0x1F) << 3;
+                    r += pr; gg += pg; b += pb; k++;
+                    if (pr > bright || pg > bright || pb > bright) {
+                        over++;
+                    }
+                }
+            }
+            if (over * 2 > k) {
+                c->bright += k;
+                continue;
+            }
+            const uint32_t sum = r + gg + b;
+            if (sum < dark * k) {
+                c->dark += k;
+                continue;
+            }
+
+            /* Chromatycznosc znormalizowana: ten sam beton w sloncu i w
+             * cieniu wpada do tego samego kubelka. */
+            const uint32_t rb = r  * (CHROMA_BINS - 1) / sum;
+            const uint32_t gb = gg * (CHROMA_BINS - 1) / sum;
+            c->hist[gb * CHROMA_BINS + rb] += (uint16_t)k;
+            c->rs += r;
+            c->gs += gg;
+            c->bs += b;
+            c->n  += k;
         }
-        cell_t *c = &g.cell[ci];
-
-        /* Rozpakowanie RGB565 big-endian, dokladnie jak dekoduje
-         * esp32-camera w conversions/to_bmp.c. */
-        const uint8_t hb = buf[2 * i], lb = buf[2 * i + 1];
-        const uint16_t r = hb & 0xF8;
-        const uint16_t gg = ((hb & 0x07) << 5) | ((lb & 0xE0) >> 3);
-        const uint16_t b = (lb & 0x1F) << 3;
-
-        if (r > bright || gg > bright || b > bright) {
-            c->bright++;
-            continue;
-        }
-        const uint16_t sum = r + gg + b;
-        if (sum < dark) {
-            c->dark++;
-            continue;
-        }
-
-        /* Chromatycznosc znormalizowana: ten sam beton w sloncu i w cieniu
-         * wpada do tego samego kubelka. */
-        const uint16_t rb = (uint16_t)((r  * (CHROMA_BINS - 1)) / sum);
-        const uint16_t gb = (uint16_t)((gg * (CHROMA_BINS - 1)) / sum);
-        c->hist[gb * CHROMA_BINS + rb]++;
-
-        const uint16_t y = (uint16_t)((r + 2 * gg + b) >> 2);
-        c->y_sum  += y;
-        c->y2_sum += (uint32_t)y * y;
-        c->n++;
     }
+}
+
+/* ------------------------------------------------- srednia barwa komorki -- */
+
+/** Srednia barwa: udzial R i B w promilach oraz jasnosc (suma kanalow). */
+typedef struct { int r, b, y; } tone_t;
+
+static tone_t cell_tone(const cell_t *c)
+{
+    const uint32_t sum = c->rs + c->gs + c->bs;
+    if (!sum || !c->n) {
+        return (tone_t){ 0 };
+    }
+    return (tone_t){ (int)(c->rs * 1000u / sum), (int)(c->bs * 1000u / sum),
+                     (int)(sum / c->n) };
+}
+
+static int dist2(tone_t a, tone_t b)
+{
+    return (a.r - b.r) * (a.r - b.r) + (a.b - b.b) * (a.b - b.b);
+}
+
+static int median(int16_t *v, int n)
+{
+    for (int i = 1; i < n; i++) {
+        const int16_t key = v[i];
+        int j = i - 1;
+        while (j >= 0 && v[j] > key) {
+            v[j + 1] = v[j];
+            j--;
+        }
+        v[j + 1] = key;
+    }
+    return v[n / 2];
+}
+
+/** Mediana barwy zbioru komorek; zwraca, ile komorek weszlo. */
+static int tone_median(const uint16_t *idx, int count, tone_t *out)
+{
+    int16_t r[2 * FLORA_GROUND_SECTORS], b[2 * FLORA_GROUND_SECTORS], y[2 * FLORA_GROUND_SECTORS];
+    int n = 0;
+    for (int i = 0; i < count && n < 2 * FLORA_GROUND_SECTORS; i++) {
+        const cell_t *c = &g.cell[idx[i]];
+        if (!cell_usable(c) || c->n < MIN_CELL_PX) {
+            continue;
+        }
+        const tone_t t = cell_tone(c);
+        r[n] = (int16_t)t.r; b[n] = (int16_t)t.b; y[n] = (int16_t)t.y;
+        n++;
+    }
+    if (n) {
+        *out = (tone_t){ median(r, n), median(b, n), median(y, n) };
+    }
+    return n;
+}
+
+/** Podloga po jednej stronie komorki: wycinki od..do w tym samym pierscieniu. */
+static bool side_tone(int ring, int from, int to, tone_t *out)
+{
+    uint16_t idx[SIDE_FAR];
+    int n = 0;
+    for (int s = from; s <= to; s++) {
+        if (s >= 0 && s < FLORA_GROUND_SECTORS) {
+            idx[n++] = (uint16_t)(ring * FLORA_GROUND_SECTORS + s);
+        }
+    }
+    return tone_median(idx, n, out) >= 2;
+}
+
+/**
+ * Przeszkoda tuz przy robocie: ciemniejsza I innej barwy niz podloga PO OBU
+ * STRONACH, z odchyleniem w te sama strone.
+ *
+ * Trzy warunki naraz, bo kazdy z osobna klamie: sam cien jest ciemny, ale nie
+ * zmienia barwy, a plynne przejscie barwy ku brzegowi kadru rozni sie od
+ * podlogi tylko z jednej strony. Skrajne wycinki nie maja sasiadow z obu
+ * stron, wiec ta regula ich nie dotyczy.
+ */
+static bool stands_out(int ring, int s)
+{
+    tone_t l, p;
+    if (!side_tone(ring, s - SIDE_FAR, s - SIDE_NEAR, &l) ||
+        !side_tone(ring, s + SIDE_NEAR, s + SIDE_FAR, &p)) {
+        return false;
+    }
+    const tone_t t = cell_tone(&g.cell[ring * FLORA_GROUND_SECTORS + s]);
+    return t.y * 100 < l.y * SIDE_DARKER_PCT && t.y * 100 < p.y * SIDE_DARKER_PCT
+        && dist2(t, l) > SIDE_TONE * SIDE_TONE && dist2(t, p) > SIDE_TONE * SIDE_TONE
+        && (t.r - l.r) * (t.r - p.r) + (t.b - l.b) * (t.b - p.b) > 0;
 }
 
 /* -------------------------------------------------------- wzorzec podloza -- */
@@ -411,6 +524,21 @@ int flora_ground_process(const uint8_t *rgb565, flora_ground_result_t *out)
             idx[n++] = (uint16_t)(ring * FLORA_GROUND_SECTORS + s);
         }
     }
+
+    /* Przeszkoda moze stac tuz przy robocie, w samym srodku wzorca. Trafiala
+     * wtedy do pamieci podloza i byla uznawana za podloge w KAZDEJ
+     * odleglosci. Komorki o obcej barwie do wzorca nie wchodza. */
+    tone_t floor = { 0 };
+    const bool floor_ok = tone_median(idx, n, &floor) > 0;
+    int kept = 0;
+    for (int i = 0; i < n; i++) {
+        const cell_t *c = &g.cell[idx[i]];
+        if (cell_usable(c) && dist2(cell_tone(c), floor) <= INNER_TONE * INNER_TONE) {
+            idx[kept++] = idx[i];
+        }
+    }
+    n = kept;
+
     ref_t inner;
     const uint32_t total = hist_collect(g.work, idx, n);
     ref_from_hist(&inner, g.work, total, 0.0f);   /* 0 = regula "spod robota" */
@@ -476,6 +604,16 @@ int flora_ground_process(const uint8_t *rgb565, flora_ground_result_t *out)
                     best = v;
                 }
             }
+        }
+
+        /* Barwa daleka od podlogi pod robotem wygrywa z obydwoma wzorcami:
+         * szeroka przeszkoda potrafi wejsc do wzorca pierscienia. Jasniejsze
+         * od podlogi pomijamy, bo tak wyglada odblask lampy. */
+        const tone_t t = cell_tone(c);
+        const bool far_off = floor_ok && t.y <= floor.y
+                          && dist2(t, floor) > FAR_TONE * FAR_TONE;
+        if (far_off || stands_out(ci / FLORA_GROUND_SECTORS, ci % FLORA_GROUND_SECTORS)) {
+            best = 0.0f;
         }
         verdict[ci] = (best >= g.cfg.thr) ? V_GROUND : V_OBSTACLE;
     }

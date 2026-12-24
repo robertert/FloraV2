@@ -882,7 +882,8 @@ promień wewnętrzny 40 px (obrys bryły), zewnętrzny 150 px (dalej dystorsja
 
 1. przypisanie pikseli do komórek z tablicy liczonej raz przy inicjalizacji
    (w pętli nie ma funkcji trygonometrycznych),
-2. dla każdej komórki histogram chromatyczności 12 x 12 kubełków; piksele
+2. średnia z bloków 4 x 4 px (szum przy słabym świetle), potem dla każdej
+   komórki histogram chromatyczności 12 x 12 kubełków; bloki
    za ciemne (suma kanałów < 90) i prześwietlone (kanał > 246) odrzucane,
 3. **wzorzec podłoża** z pierścieni najbliżej robota: zbiór kubełków
    pokrywający 85% pikseli pierścienia (`ring_cover`); reszta rozkładu
@@ -892,7 +893,12 @@ promień wewnętrzny 40 px (obrys bryły), zewnętrzny 150 px (dalej dystorsja
    siebie za podłoże,
 5. komórka, w której mniej niż 70% pikseli (`thr`) pasuje do wzorca, to
    przeszkoda; komórka bez wiarygodnych pikseli - "nie wiem",
-6. pamięć 3 ostatnich wzorców (płynna zmiana powierzchni),
+6. pamięć 3 ostatnich wzorców (płynna zmiana powierzchni); komórki o barwie
+   dalekiej od mediany nie wchodzą do wzorca, bo inaczej przeszkoda tuż przy
+   robocie zostaje zapamiętana jako podłoga,
+   - przeszkodą jest też komórka o barwie bardzo dalekiej od podłogi pod
+     robotem (o ile nie jest jaśniejsza: odblask) oraz komórka ciemniejsza
+     i innej barwy niż podłoga po obu jej stronach,
 7. pierwszy pierścień z przeszkodą w wycinku zamieniany na odległość
    z geometrii nadiru obiektywu równoodległościowego:
 
@@ -920,7 +926,7 @@ warunki dla metody opartej na barwie).
 
 **Weryfikacja portu:** prototyp w Pythonie (`tools/vision/ground.py`)
 i wersja C (`components/flora_ground/host/runner.c`, ten sam plik `.c`
-skompilowany `gcc`) dają identyczny wynik: 27 klatek na 27. Harness nie
+skompilowany `gcc`) dają identyczny wynik: 66 klatek na 66 (24.12.2026). Harness nie
 wykrywa problemów z pamięcią - tak przeszło przepełnienie stosu (histogramy
 pierścieni 9 kB przy stosie zadania 4 kB), które na ESP wywalało zadanie
 po 2 s; bufory robocze są dlatego w arenie, nie na stosie.
