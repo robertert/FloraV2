@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DRIVE_REPEAT_MS, DriveControl, MapModel, activityTile, alerts, applyMessage, compassPoint,
+  DRIVE_MOVE_MS, DRIVE_REPEAT_MS, DriveControl, arrowWheels, driveText, guardAllows, stickWheels, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
   bleJoin, bleLogin, bleScan, labelProblem, parseLabel, gestureView, changeWifi, robotBase, robotName, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
@@ -196,6 +196,65 @@ describe("dead-man jazdy", () => {
     d.set("right");
     tick();
     expect(sent).toEqual(["drive:left", "drive:right", "drive:right"]);
+  });
+});
+
+describe("joystick i dwie strzalki", () => {
+  it("miesza kola", () => {
+    expect(arrowWheels(["fwd"])).toEqual([100, 100]);
+    expect(arrowWheels(["right"])).toEqual([100, -100]);
+    expect(arrowWheels(["fwd", "right"])).toEqual([100, 33]);
+    expect(arrowWheels(["back", "right"])).toEqual([-100, -33]);
+    expect(arrowWheels(["fwd", "back"])).toEqual([0, 0]);
+    expect(arrowWheels(["fwd", "back", "left"])).toEqual([-100, 100]);
+  });
+  it("joystick: strefa martwa, osie, ciaglosc i brak pelzania kola", () => {
+    expect(stickWheels(0.1, 0.1, false).wheels).toEqual([0, 0]);
+    expect(stickWheels(0.1, 1, false).wheels).toEqual([100, 100]);
+    expect(stickWheels(1, 0.1, false)).toEqual({ wheels: [100, -100], spinning: true });
+    /* 24 stopnie od poziomu: luk, ale trwajacy obrot sie utrzymuje */
+    const [x, y] = [Math.cos(0.42), Math.sin(0.42)];
+    expect(stickWheels(x, y, false).spinning).toBe(false);
+    expect(stickWheels(x, y, true).spinning).toBe(true);
+    for (let a = 0; a < 360; a++) for (const d of [0.2, 0.5, 1]) {
+      const { wheels, spinning } = stickWheels(d * Math.sin(a * Math.PI / 180), d * Math.cos(a * Math.PI / 180), false);
+      for (const p of wheels) { expect(Math.abs(p) === 0 || Math.abs(p) >= 20).toBe(true); expect(Math.abs(p)).toBeLessThanOrEqual(100); }
+      if (!spinning && a > 90 && a < 270) expect(Math.max(...wheels)).toBeLessThanOrEqual(0);
+    }
+  });
+  it("straznik jak w firmware: luk to jazda", () => {
+    const sf = { en: true, fwd: false, rev: true, turn: true } as never;
+    expect(guardAllows(sf, [100, 33])).toBe(false);
+    expect(guardAllows(sf, [100, -100])).toBe(true);
+    expect(guardAllows(sf, [-100, -33])).toBe(true);
+    expect(guardAllows(undefined, [100, 100])).toBe(true);
+  });
+  it("move: od razu, potem najwyzej co 100 ms, powtorka co 300 ms, zera = stop", () => {
+    const sent: string[] = [];
+    let fn: (() => void) | null = null;
+    const d = new DriveControl((_c, p) => sent.push(p), {
+      setInterval: (f, ms) => { expect(ms).toBe(DRIVE_MOVE_MS); fn = f; return 1; }, clearInterval: () => { fn = null; },
+    });
+    d.move([50, 50]); d.move([60, 50]); d.move([70, 50]);
+    expect(sent).toEqual(["50 50"]);
+    fn!(); fn!(); fn!();
+    expect(sent).toEqual(["50 50", "70 50"]);
+    fn!();
+    expect(sent).toEqual(["50 50", "70 50", "70 50"]);
+    d.move([100, 100]); fn!();
+    expect(sent.at(-1)).toBe("fwd");
+    d.move([0, 0]);
+    expect(sent.at(-1)).toBe("stop");
+    expect(fn).toBeNull();
+    expect(d.active).toBe(false);
+    d.move([0, 0]);
+    expect(sent.filter((x) => x === "stop")).toHaveLength(1);
+  });
+  it("opis dla czlowieka", () => {
+    expect(driveText([100, 33])).toBe("Jedzie do przodu i w prawo");
+    expect(driveText([-33, -100])).toBe("Jedzie do tyłu i w lewo");
+    expect(driveText([-100, 100])).toBe("Obraca się w lewo");
+    expect(driveText(null)).toBe("");
   });
 });
 

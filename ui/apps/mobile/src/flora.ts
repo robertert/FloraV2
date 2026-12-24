@@ -2,7 +2,7 @@
  * Jedna instancja rdzenia na cala apke, konto w peku kluczy i reguly
  * bezpieczenstwa jazdy niezalezne od ekranow.
  */
-import { activityTile, createFlora, stopAll, type RobotState, type StopResult } from "@flora/core";
+import { activityTile, createFlora, driveText, stopAll, type RobotState, type StopResult } from "@flora/core";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -98,7 +98,7 @@ export async function logOut(): Promise<void> {
 let leftAt = 0;
 AppState.addEventListener("change", (s) => {
   if (s !== "active") {
-    if (flora.drive.dir) flora.drive.stop();
+    if (flora.drive.active) flora.drive.stop();
     leftAt ||= Date.now();
     return;
   }
@@ -111,7 +111,7 @@ AppState.addEventListener("change", (s) => {
 });
 flora.store.subscribe((s, prev) => {
   const lost = s.conn !== "connected" || (s.status !== prev.status && s.status !== "online");
-  if (lost && flora.drive.dir) flora.drive.stop();
+  if (lost && flora.drive.active) flora.drive.stop();
 });
 
 /* ---- STOP ---- */
@@ -145,7 +145,20 @@ export function useSnapshot(ms = 250): RobotState & { now: number } {
   return { ...flora.store.getState(), now };
 }
 
-export const useDriveDir = () => useSyncExternalStore((cb) => flora.drive.subscribe(cb), () => flora.drive.dir);
+/** Opis recznej jazdy albo ""; napis, zeby joystick nie rysowal paska przy kazdym ruchu palca. */
+export const useDriveText = () => useSyncExternalStore((cb) => flora.drive.subscribe(cb), () => driveText(flora.drive.wheels));
+
+/* ---- strzalki czy joystick: wybor zostaje w telefonie ---- */
+export type DriveMode = "arrows" | "stick";
+const MODE_KEY = "flora.drive_mode";
+const driveMode = createStore<{ mode: DriveMode }>()(() => ({ mode: "arrows" }));
+export const useDriveMode = () => useStore(driveMode, (s) => s.mode);
+export function setDriveMode(mode: DriveMode): void {
+  flora.drive.stop();
+  driveMode.setState({ mode });
+  SecureStore.setItemAsync(MODE_KEY, mode).catch(() => {});
+}
+SecureStore.getItemAsync(MODE_KEY).then((m) => { if (m === "stick") driveMode.setState({ mode: m }); }).catch(() => {});
 
 export const isOnline = (s: Pick<RobotState, "conn" | "status">) => s.conn === "connected" && s.status === "online";
 

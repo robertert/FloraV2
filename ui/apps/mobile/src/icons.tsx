@@ -11,6 +11,8 @@ const D = {
   right: "m9 5 7 7-7 7", back: "m15 5-7 7 7 7", close: "M6 6l12 12M18 6 6 18",
   ok: "m5 12 5 5 9-10", warn: "M12 4 2.8 20h18.4L12 4zM12 10v4M12 17v.2",
   block: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M5.7 5.7l12.6 12.6",
+  arrows: "m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+  stick: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
   fwd: "m5 15 7-7 7 7", rev: "m5 9 7 7 7-7", left: "m15 5-7 7 7 7", turnRight: "m9 5 7 7-7 7",
 } as const;
 export type IconName = keyof typeof D;

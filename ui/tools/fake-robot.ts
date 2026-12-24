@@ -112,7 +112,11 @@ c.on("message", (topic, buf) => {
   const cmd = topic.slice(base.length + 5);
   const arg = buf.toString().trim();
   let res = "ok";
-  if (cmd === "drive") { manual = arg === "stop" ? null : arg; manualUntil = t + 1.5; goto = null; }
+  if (cmd === "drive") {
+    const known = /^(stop|fwd|back|left|right)$/.test(arg) || (!oldFw && /^-?\d+ -?\d+$/.test(arg));
+    if (known) { manual = arg === "stop" ? null : arg; manualUntil = t + 1.5; } else res = "ESP_ERR_INVALID_ARG";
+    goto = null;
+  }
   else if (cmd === "goto" && arg === "stop") goto = null;
   else if (cmd === "goto") {
     const [x, y] = arg.split(/\s+/).map(Number);
@@ -153,8 +157,10 @@ setInterval(() => {
   /* ruch: reczny > goto > okrag */
   let v = 0, w = 0;
   if (manual && t < manualUntil) {
-    v = manual === "fwd" ? 250 : manual === "back" ? -250 : 0;
-    w = manual === "left" ? 60 : manual === "right" ? -60 : 0;
+    const words: Record<string, [number, number]> = { fwd: [100, 100], back: [-100, -100], left: [-100, 100], right: [100, -100] };
+    const [l, r] = words[manual] ?? manual.split(" ").map(Number) as [number, number];
+    v = (l + r) * 1.25;
+    w = (r - l) * 0.3;
   } else if (goto) {
     const dx = goto.x - pose.x, dy = goto.y - pose.y, dist = Math.hypot(dx, dy);
     const err = ((Math.atan2(dy, dx) * 180 / Math.PI - pose.th + 540) % 360) - 180;

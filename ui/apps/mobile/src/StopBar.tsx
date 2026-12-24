@@ -1,13 +1,13 @@
 /** Pasek na kazdym ekranie: co robi robot i STOP. */
 import { type AutoSwitch } from "@flora/core";
 import * as Haptics from "expo-haptics";
+import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
-import { activity, clearStop, isOnline, pressStop, useDriveDir, useSnapshot, useStop } from "./flora";
+import { activity, clearStop, isOnline, pressStop, useDriveText, useSnapshot, useStop } from "./flora";
 import { Icon } from "./icons";
 import { STOP_RED, useTheme } from "./theme";
 import { BAR_H, Btn, Txt, cap, comma, useBottom, useCommand } from "./ui";
 
-const DIR_PL = { fwd: "Jedzie do przodu", back: "Jedzie do tyłu", left: "Obraca się w lewo", right: "Obraca się w prawo" };
 const OFF_PL: Partial<Record<AutoSwitch, string>> = { mission_en: "szukanie słońca", water_en: "podlewanie" };
 const FAILED_PL: Record<string, string> = { mission: "szukania słońca", "config/water_en": "podlewania", pump: "pompki" };
 
@@ -15,17 +15,26 @@ export function StopBar() {
   const c = useTheme();
   const { bar } = useBottom();
   const s = useSnapshot(500);
-  const dir = useDriveDir();
+  const driving = useDriveText();
   const { busy } = useStop();
   const connected = s.conn === "connected";
   const act = activity(s);
   const auto = s.data["config_auto"];
 
+  /* Dotkniecie zglasza i onTouchStart, i onPressIn. */
+  const last = useRef(0);
+  const press = () => {
+    if (!connected || Date.now() - last.current < 300) return;
+    last.current = Date.now();
+    void pressStop();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+  };
+
   let title = cap(act.big);
   let sub = act.sub[0] ?? (auto?.mission_en || auto?.water_en ? "automatyka włączona" : "automatyka wyłączona");
   if (!connected) { title = "STOP nie zadziała"; sub = "użyj wyłącznika na robocie"; }
   else if (!isOnline(s)) { title = "Robot offline"; sub = "STOP może nie dotrzeć"; }
-  else if (dir) { title = DIR_PL[dir]; sub = "puść, żeby stanąć"; }
+  else if (driving) { title = driving; sub = "puść, żeby stanąć"; }
   else if (s.data["tele/pump"]?.running) { title = "Podlewa"; sub = "pompka pracuje"; }
 
   return (
@@ -37,16 +46,19 @@ export function StopBar() {
           <Txt weight="600" color={c.barText} lines={1}>{title}</Txt>
           <Txt size={13} color={c.barMuted} lines={1}>{comma(sub)}</Txt>
         </View>
-        {/* onPressIn: STOP dziala od dotkniecia, nie od puszczenia. */}
+        {/* Od dotkniecia, nie od puszczenia. onTouchStart, bo gdy palec trzyma
+            strzalke albo joystick, Pressable nie dostaje drugiego palca. */}
+        <View onTouchStart={press}>
         <Pressable accessibilityRole="button" accessibilityLabel="STOP" accessibilityState={{ disabled: !connected }}
                    accessibilityHint="Zatrzymuje napęd, misję i pompkę" disabled={!connected} hitSlop={8}
-                   onPressIn={() => { void pressStop(); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); }}
+                   onPressIn={press}
                    onAccessibilityTap={() => void pressStop()}
                    style={({ pressed }) => ({ height: 48, minWidth: 100, borderRadius: 24, alignItems: "center",
                      justifyContent: "center", backgroundColor: connected ? STOP_RED : c.barOff, opacity: pressed ? 0.7 : 1 })}>
           <Txt size={17} weight="700" color={connected ? "#FFFFFF" : c.barMuted} style={{ letterSpacing: 0.5 }}>
             {busy ? "..." : "STOP"}</Txt>
         </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -57,6 +69,13 @@ function StopNote() {
   const c = useTheme();
   const { result } = useStop();
   const { busy, run } = useCommand();
+  /* Samo "Zatrzymano." znika: zaslanialoby strzalke do tylu i joystick. */
+  const plain = !!result && result.delivered && !result.disabled.length && !result.failed.some((f) => f !== "pump");
+  useEffect(() => {
+    if (!plain) return;
+    const id = setTimeout(clearStop, 2500);
+    return () => clearTimeout(id);
+  }, [plain, result]);
   if (!result) return null;
   const { delivered, disabled, failed } = result;
   /* Pompka odmawia "off" tylko, gdy nie istnieje - nie ma czego zglaszac. */

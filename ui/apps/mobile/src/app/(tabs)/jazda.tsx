@@ -1,23 +1,18 @@
 import {
-  compassPoint, distText, isFresh, sectorKind, type DriveDir, type SectorKind, type TeleSafety,
+  compassPoint, distText, isFresh, sectorKind, type SectorKind,
 } from "@flora/core";
 import { useFocusEffect } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
-import { flora, isOnline, useDriveDir, useSnapshot } from "../../flora";
+import { Arrows, Stick } from "../../DrivePad";
+import { flora, isOnline, setDriveMode, useDriveMode, useSnapshot, type DriveMode } from "../../flora";
 import { Icon, type IconName } from "../../icons";
-import { useTheme, type Theme } from "../../theme";
+import { useTheme } from "../../theme";
 import { Screen, Title, Txt, comma } from "../../ui";
 
 const SPEEDS = [["Wolno", 20], ["Normalnie", 30], ["Szybko", 50]] as const;
-const NAMES: Record<DriveDir, [string, IconName]> = {
-  fwd: ["Do przodu", "fwd"], back: ["Do tyłu", "rev"], left: ["W lewo", "left"], right: ["W prawo", "turnRight"],
-};
-const allowed = (sf: TeleSafety | undefined, dir: DriveDir): boolean =>
-  !sf?.en || (dir === "fwd" ? sf.fwd : dir === "back" ? sf.rev : sf.turn);
 
 /** Wachlarz kamery: dluzszy sektor = dalej do przeszkody, szary = nie wiadomo. */
 function Fan({ cm, valid, fov }: { cm: number[]; valid: boolean; fov: number }) {
@@ -55,32 +50,20 @@ function Value({ name, value, color, right }: { name: string; value: string; col
   );
 }
 
-/**
- * Przytrzymaj = jedz. Blokada straznika NIE idzie przez `disabled`: wylaczenie
- * przycisku pod palcem polyka onPressOut i kierunek zostalby wlaczony.
- */
-function Arrow({ dir, blocked, off }: { dir: DriveDir; blocked: boolean; off: boolean }) {
-  const c: Theme = useTheme();
-  const active = useDriveDir() === dir;
-  const [name, icon] = NAMES[dir];
-  const go = () => {
-    if (off || blocked) { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); return; }
-    if (flora.drive.dir !== dir) flora.drive.set(dir);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-  /* Tylko wlasny kierunek: przy dwoch palcach puszczenie pierwszego nie kasuje drugiego. */
-  const end = () => { if (flora.drive.dir === dir) flora.drive.stop(); };
+const MODES: [DriveMode, string, IconName][] = [["arrows", "Strzałki", "arrows"], ["stick", "Joystick", "stick"]];
+
+function ModeSwitch({ mode }: { mode: DriveMode }) {
+  const c = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name + (blocked ? ", zablokowane" : "")}
-               accessibilityHint="Przytrzymaj, żeby jechać" accessibilityState={{ disabled: off || blocked, selected: active }}
-               onPressIn={go} onPressOut={end}
-               style={{ flex: 1, height: 82, borderRadius: 26, alignItems: "center", justifyContent: "center", gap: 2,
-                        opacity: off ? 0.45 : 1, borderWidth: 2, borderStyle: blocked ? "dashed" : "solid",
-                        borderColor: blocked ? c.red : active ? c.green : c.card,
-                        backgroundColor: blocked ? c.redTint : active ? c.green : c.card }}>
-      <Icon name={blocked ? "block" : icon} size={blocked ? 28 : 40} width={2.6} color={blocked ? c.red : active ? c.onFill : c.ink} />
-      {blocked ? <Txt size={13} weight="600" color={c.red}>blokada</Txt> : null}
-    </Pressable>
+    <View accessibilityLabel="Sposób sterowania" style={{ flexDirection: "row", gap: 4, padding: 4, borderRadius: 18, backgroundColor: c.seg }}>
+      {MODES.map(([k, name, icon]) => (
+        <Pressable key={k} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ selected: mode === k }}
+                   onPress={() => { if (mode !== k) setDriveMode(k); }} hitSlop={4}
+                   style={{ width: 52, height: 38, borderRadius: 14, alignItems: "center", justifyContent: "center",
+                            backgroundColor: mode === k ? c.card : "transparent" }}>
+          <Icon name={icon} size={24} color={mode === k ? c.green : c.muted} />
+        </Pressable>))}
+    </View>
   );
 }
 
@@ -88,7 +71,8 @@ export default function Jazda() {
   useKeepAwake();
   const c = useTheme();
   const s = useSnapshot(200);
-  const dir = useDriveDir();
+  const mode = useDriveMode();
+  const [old, setOld] = useState(false);
   const [power, setPower] = useState(30);
   const d = s.data;
   const online = isOnline(s);
@@ -106,33 +90,38 @@ export default function Jazda() {
     flora.conn.send("drive_power", power);
     return flora.conn.onConnect(() => flora.conn.send("drive_power", power));
   }, [power]));
-  useFocusEffect(useCallback(() => () => { if (flora.drive.dir) flora.drive.stop(); }, []));
-  const blockedNow = !!dir && !allowed(sf, dir);
-  useEffect(() => { if (blockedNow) flora.drive.stop(); }, [blockedNow]);
+  useFocusEffect(useCallback(() => () => { if (flora.drive.active) flora.drive.stop(); }, []));
+  /* Bryla sprzed "L R" odrzuca luk, a jedzie dalej za ostatnim kierunkiem. */
+  useEffect(() => flora.conn.onRaw((rel, text) => {
+    if (rel !== "ack/drive") return;
+    if (text === "ESP_ERR_INVALID_ARG") { flora.drive.stop(); setOld(true); }
+  }), []);
+  useEffect(() => { if (!online) setOld(false); }, [online]);
 
   const hdg = at ? ((at.hdg_deg % 360) + 360) % 360 : null;
   const dist = (mm: number | null | undefined) => (!sf ? "-" : mm == null ? "czysto" : distText(mm));
   const speed = dr ? Math.abs(dr.v_l_mm_s + dr.v_r_mm_s) / 2000 : null;
-  const arrow = (k: DriveDir) => <Arrow dir={k} blocked={online && !allowed(sf, k)} off={!online} />;
-  const fwdBlocked = online && !allowed(sf, "fwd");
+  const fwdBlocked = !!sf?.en && !sf.fwd;
 
-  let note: [string, string, string] = ["Przytrzymaj strzałkę. Puść, żeby stanąć.", c.muted, "transparent"];
+  let note: [string, string, string] = [mode === "stick" ? "Przesuń gałkę. Puść, żeby stanąć." : "Przytrzymaj strzałkę albo dwie naraz.", c.muted, "transparent"];
   if (!online) note = ["Brak łączności z robotem", c.red, c.redTint];
   else if (dr && dr.stall !== "none") note = ["Utyk koła, skasuj go na ekranie Robot", c.red, c.redTint];
+  else if (old) note = ["Zaktualizuj robota: zna tylko 4 kierunki", c.orange, c.orangeTint];
   else if (guard === 0) note = ["Strażnik wyłączony: sam się nie zatrzyma", c.orange, c.orangeTint];
   else if (fwdBlocked) note = ["Strażnik blokuje jazdę do przodu", c.red, c.redTint];
 
   return (
     <Screen gap={8}>
-      <Title right={<Txt size={14} weight="500" color={online ? c.green : c.red}>{online ? "na żywo" : "offline"}</Txt>}>Jazda</Title>
+      <Title right={<ModeSwitch mode={mode} />}>Jazda</Title>
       <View style={{ height: 180, alignItems: "center" }}>
         <Fan cm={ob?.cm ?? []} valid={ob?.valid ?? false} fov={ob?.fov_deg || 62} />
         <View style={{ position: "absolute", left: 4, top: 0, bottom: 0, justifyContent: "space-between" }}>
           <Value name="Przód" value={dist(sf?.front_mm)} color={fwdBlocked ? c.red : undefined} />
           <Value name="Tył" value={dist(sf?.rear_mm)} />
         </View>
-        <View style={{ position: "absolute", right: 4, top: 0 }}>
+        <View style={{ position: "absolute", right: 4, top: 0, bottom: 0, justifyContent: "space-between" }}>
           <Value right name="Kurs" value={hdg === null ? "-" : hdg.toFixed(0) + "° " + compassPoint(hdg)} />
+          <Value right name="Prędkość" value={speed === null ? "-" : speed.toFixed(2) + " m/s"} />
         </View>
       </View>
       <View style={{ minHeight: 36, borderRadius: 18, backgroundColor: note[2], alignItems: "center", justifyContent: "center", paddingHorizontal: 12 }}>
@@ -146,18 +135,7 @@ export default function Jazda() {
             <Txt size={14} weight="600" lines={1}>{l} {p}%</Txt>
           </Pressable>))}
       </View>
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", gap: 8 }}><View style={{ flex: 1 }} />{arrow("fwd")}<View style={{ flex: 1 }} /></View>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {arrow("left")}
-          <View accessible style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-            <Txt size={26} weight="700">{speed === null ? "-" : comma(speed.toFixed(2))}</Txt>
-            <Txt size={13} color={c.muted}>m/s</Txt>
-          </View>
-          {arrow("right")}
-        </View>
-        <View style={{ flexDirection: "row", gap: 8 }}><View style={{ flex: 1 }} />{arrow("back")}<View style={{ flex: 1 }} /></View>
-      </View>
+      {mode === "stick" ? <Stick sf={sf} off={!online} /> : <Arrows sf={sf} off={!online} />}
     </Screen>
   );
 }

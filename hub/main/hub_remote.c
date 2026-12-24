@@ -75,6 +75,24 @@ static void deadman_check(void *arg)
     }
 }
 
+/** "<lewe> <prawe>", calkowite -100..100: procent biezacej mocy na kolo. */
+static bool parse_wheels(const char *arg, float *l, float *r)
+{
+    char *end;
+    long a = strtol(arg, &end, 10);
+    if (end == arg || *end != ' ') {
+        return false;
+    }
+    const char *second = end + 1;
+    long b = strtol(second, &end, 10);
+    if (end == second || *end || a < -100 || a > 100 || b < -100 || b > 100) {
+        return false;
+    }
+    *l = (float)a / 100.0f;
+    *r = (float)b / 100.0f;
+    return true;
+}
+
 static esp_err_t cmd_drive(const char *arg)
 {
     /* W trakcie aktualizacji (konczy sie restartem) nie ruszamy. Stop
@@ -95,6 +113,13 @@ static esp_err_t cmd_drive(const char *arg)
     else if (strcmp(arg, "stop")  == 0) {
         s_driving = false;
         return hub_drive_stop();
+    } else if (parse_wheels(arg, &l, &r)) {   /* joystick i skos w apce */
+        if (l == 0.0f && r == 0.0f) {
+            s_driving = false;
+            return hub_drive_stop();
+        }
+        l *= p;
+        r *= p;
     } else {
         return ESP_ERR_INVALID_ARG;
     }

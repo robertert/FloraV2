@@ -1830,8 +1830,8 @@ Moc WiFi w `hub/sdkconfig`,
 
 | Komenda | Argument | Działanie |
 |---|---|---|
-| `drive` | `fwd`/`back`/`left`/`right`/`stop` | ręczna jazda (dead-man 1,5 s) |
-| `drive_power` | `"L R"` | moc / prędkość kół |
+| `drive` | `fwd`/`back`/`left`/`right`/`stop` albo `"L R"` (-100..100, % `drive_power` na koło) | ręczna jazda (dead-man 1,5 s) |
+| `drive_power` | 0..100 | moc ręcznej jazdy; w trybie `pid` procent `pid_vmax` |
 | `goto` | `"x y [th]"` / `stop` | jazda do punktu |
 | `turn` | `"th"` | obrót do kursu |
 | `scan` | - | skan palików |
