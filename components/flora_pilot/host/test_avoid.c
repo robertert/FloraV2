@@ -14,13 +14,13 @@
 #include "flora_pilot.h"
 
 #define DT       0.05f
-#define TRACK  390.0f
+#define TRACK  410.0f
 #define RAD2DEG 57.29578f
 #define CAM_X  295.0f     /* kamera przeszkod przed srodkiem robota */
 #define STOP   350.0f     /* straznik: przeszkoda blizej kamery = stop w przod */
-#define CORR   250.0f     /* polowa korytarza jazdy */
+#define CORR   290.0f     /* polowa korytarza jazdy */
 #define FOV    160.0f
-#define BODY   200.0f     /* od srodka robota do boku z kolem */
+#define BODY   240.0f     /* od srodka robota do boku z kolem */
 
 static int s_fail;
 

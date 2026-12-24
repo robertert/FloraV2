@@ -13,6 +13,8 @@ import { useTheme } from "../../theme";
 import { Screen, Title, Txt, comma } from "../../ui";
 
 const SPEEDS = [["Wolno", 20], ["Normalnie", 30], ["Szybko", 50]] as const;
+/** Na tyle sekund budzimy kamery; odswiezamy w polowie. */
+const CAMS_S = 30;
 
 /** Wachlarz kamery: dluzszy sektor = dalej do przeszkody, szary = nie wiadomo. */
 function Fan({ cm, valid, fov }: { cm: number[]; valid: boolean; fov: number }) {
@@ -90,6 +92,15 @@ export default function Jazda() {
     flora.conn.send("drive_power", power);
     return flora.conn.onConnect(() => flora.conn.send("drive_power", power));
   }, [power]));
+  /* Kamery spia na postoju, a bez klatki straznik blokuje przod i pole jazdy
+   * nic nie wysyla, wiec sama proba jazdy by ich nie obudzila. */
+  useFocusEffect(useCallback(() => {
+    if (!online) return;
+    const wake = () => flora.conn.send("cams", CAMS_S);
+    wake();
+    const id = setInterval(wake, CAMS_S * 500);
+    return () => clearInterval(id);
+  }, [online]));
   useFocusEffect(useCallback(() => () => { if (flora.drive.active) flora.drive.stop(); }, []));
   /* Bryla sprzed "L R" odrzuca luk, a jedzie dalej za ostatnim kierunkiem. */
   useEffect(() => flora.conn.onRaw((rel, text) => {
@@ -108,6 +119,7 @@ export default function Jazda() {
   else if (dr && dr.stall !== "none") note = ["Utyk koła, skasuj go na ekranie Robot", c.red, c.redTint];
   else if (old) note = ["Zaktualizuj robota: zna tylko 4 kierunki", c.orange, c.orangeTint];
   else if (guard === 0) note = ["Strażnik wyłączony: sam się nie zatrzyma", c.orange, c.orangeTint];
+  else if (fwdBlocked && sf.reasons === 1 && sf.front_mm == null) note = ["Czekam na obraz z kamery (ok. 4 s)", c.orange, c.orangeTint];
   else if (fwdBlocked) note = ["Strażnik blokuje jazdę do przodu", c.red, c.redTint];
 
   return (

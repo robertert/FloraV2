@@ -20,7 +20,7 @@
  *                 kalibracji kamery i mapy palikow na postoju;
  * cmd/cams "auto" (albo "0") powrot do trybu automatycznego.
  *
- * Pierwsza jazda po uspieniu: kamera przeszkod budzi sie ok. 1 s, przez ten
+ * Pierwsza jazda po uspieniu: kamera przeszkod budzi sie ok. 4 s, przez ten
  * czas straznik (bit CAM) nie puszcza jazdy W PRZOD; obrot i tyl dzialaja.
  */
 #pragma once

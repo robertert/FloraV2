@@ -207,3 +207,27 @@ postepu i bez limitu czasu. Predkosc 62-65 mm/s (zapas na skret ponizej
       z powrotem 57600 (`hub_links.c`, `head_links.c`), moc WiFi 20 dBm
       w lokalnym `hub/sdkconfig`, `FLORA_HEAD_TAG_SIZE_MM` 300 przy palikach,
       `FLORA_HEAD_CAM_NET_DEFAULT` 0
+
+## 2026-12-24 - obudowa docelowa, w pokoju
+
+### PID predkosci kol na podlodze (`cmd/pid_step`, 15:16-15:24 CET)
+
+- Nastawy: **kp 0,2, ki 1,2, kd 0, kff 0,44, ks 13**, `pid_acc` 300, `pid_vmax`
+  150, wpisane jako `FLORA_PID_*_DEFAULT`. ks i kff z dopasowania do 238
+  probek jazdy ustalonej 30-150 mm/s.
+- Jedna seria koncowa, wartosci lewe / prawe:
+
+| Zadana [mm/s] | Szczyt | Druga polowa proby [mm/s] |
+|---|---|---|
+| 30 | -4% / +5% | 28,5 / 31,1 |
+| -30 | +13% / +11% | -31,3 / -30,4 |
+| 75 | +12% / +7% | 77,2 / 77,2 |
+| -75 | -1% / +2% | -72,5 / -75,0 |
+| 120 | +5% / +4% | 119,1 / 122,6 |
+| -120 | +8% / +7% | -119,1 / -119,4 |
+
+- Najwyzszy prad w serii 1,34 A.
+- Czesc prob zrywal straznik bez powodu w `reasons`: publikacja MQTT stala
+  w jego petli i przeterminowywala werdykt. Wysylanie przeniesione do
+  osobnego zadania, do sprawdzenia na robocie.
+- [ ] powtorzyc na trawie

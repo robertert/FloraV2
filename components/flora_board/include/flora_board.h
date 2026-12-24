@@ -244,11 +244,11 @@
 #define FLORA_NVS_PID_VMAX   "pid_vmax"
 #define FLORA_NVS_DRIVE_MODE "drive_mode"
 
-#define FLORA_PID_KP_DEFAULT    0.1f
-#define FLORA_PID_KI_DEFAULT    0.0f
+#define FLORA_PID_KP_DEFAULT    0.2f
+#define FLORA_PID_KI_DEFAULT    1.2f
 #define FLORA_PID_KD_DEFAULT    0.0f
-#define FLORA_PID_KFF_DEFAULT   0.0f
-#define FLORA_PID_KS_DEFAULT    0.0f
+#define FLORA_PID_KFF_DEFAULT   0.44f
+#define FLORA_PID_KS_DEFAULT    13.0f
 #define FLORA_PID_ACC_DEFAULT   300.0f  /**< mm/s^2; 0 = bez rampy */
 #define FLORA_PID_VMAX_DEFAULT  150.0f  /**< mm/s przy suwaku mocy 100% */
 /** Twardy limit predkosci jazdy w trybie pid (wymaganie NF-06, 0,15 m/s).

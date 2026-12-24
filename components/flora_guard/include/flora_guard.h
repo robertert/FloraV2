@@ -83,8 +83,8 @@ typedef struct {
 } flora_guard_cfg_t;
 
 /**
- * Progi domyslne. corridor_half_mm: bryla ma 360 mm szerokosci, kola
- * wystaja do ok. 200 mm od osi, plus 50 mm zapasu. stop_front_mm liczone
+ * Progi domyslne. corridor_half_mm: korpus 658 x 360 mm, z kolami ok.
+ * 480 mm, czyli 240 mm od osi, plus 50 mm zapasu. stop_front_mm liczone
  * od osi kamery (maszt, x = 295), czyli ok. 330 mm przed przednia sciana.
  */
 #define FLORA_GUARD_DEFAULT_CFG()        \
@@ -92,7 +92,7 @@ typedef struct {
         .mask             = FLORA_GUARD_ALL, \
         .stop_front_mm    = 350.0f,      \
         .stop_rear_mm     = 300.0f,      \
-        .corridor_half_mm = 250.0f,      \
+        .corridor_half_mm = 290.0f,      \
         .unknown_cone_deg = 30.0f,       \
         .fov_deg          = 160.0f,      \
         .obs_max_age_ms   = 1000,        \

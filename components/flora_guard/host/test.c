@@ -74,7 +74,7 @@ int main(void)
     /* --- kamera: przeszkoda z boku poza korytarzem --- */
     flora_guard_init(&g, &cfg);
     in = good(1000);
-    in.sectors[0] = 30;                      /* 30 cm, 75 st w lewo: 290 mm w bok */
+    in.sectors[0] = 35;                      /* 35 cm, 75 st w lewo: 338 mm w bok */
     o = flora_guard_update(&g, &in);
     check(o.allow_fwd, "przeszkoda z boku poza korytarzem: jedzie");
 

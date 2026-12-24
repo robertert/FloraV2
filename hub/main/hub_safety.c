@@ -36,6 +36,9 @@ static float             s_view_fov;  /**< pod s_mux */
 static int64_t           s_view_us;   /**< pod s_mux; 0 = jeszcze nie bylo */
 #define VIEW_MAX_US      1000000      /**< starsza ramka przeszkod do wymijania sie nie nadaje */
 static volatile bool     s_running;
+static TaskHandle_t      s_pub_task;
+static flora_guard_out_t s_pub_out;   /**< pod s_mux: ostatni stan do wyslania */
+static bool              s_pub_en;    /**< pod s_mux */
 
 bool hub_safety_enabled(void)
 {
@@ -154,6 +157,34 @@ static void publish(const flora_guard_out_t *o, bool enabled)
                            num(bf, sizeof bf, o->front_mm), num(br, sizeof br, o->rear_mm));
 }
 
+/**
+ * Wysylanie w osobnym zadaniu: publikacja MQTT czeka na gniazdo TLS i blokade
+ * klienta, przy wolnej sieci setki ms. W petli straznika przeterminowalaby
+ * werdykt (VERDICT_MAX_US) i zatrzymala naped bez zadnego powodu.
+ */
+static void publish_task(void *arg)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        flora_guard_out_t o;
+        bool en;
+        portENTER_CRITICAL(&s_mux);
+        o = s_pub_out;
+        en = s_pub_en;
+        portEXIT_CRITICAL(&s_mux);
+        publish(&o, en);
+    }
+}
+
+static void post(const flora_guard_out_t *o, bool enabled)
+{
+    portENTER_CRITICAL(&s_mux);
+    s_pub_out = *o;
+    s_pub_en = enabled;
+    portEXIT_CRITICAL(&s_mux);
+    xTaskNotifyGive(s_pub_task);
+}
+
 static void safety_task(void *arg)
 {
     flora_guard_cfg_t cfg;
@@ -165,7 +196,7 @@ static void safety_task(void *arg)
     flora_attitude_t att = { 0 };
     flora_obstacles_t obs = { 0 };
     uint32_t seq_att = 0, seq_obs = 0;
-    int64_t att_us = 0, obs_us = 0;
+    int64_t att_us = 0, obs_us = 0, last_us = 0;
     bool have_att = false, have_obs = false;
 
     bool was_enabled = false;
@@ -181,8 +212,9 @@ static void safety_task(void *arg)
                 /* Wylaczenie: czysty stan na nastepne wlaczenie. */
                 flora_guard_init(&g, &cfg);
                 was_enabled = false;
+                last_us = 0;
                 last_reasons = 0;
-                publish(&g.last, false);
+                post(&g.last, false);
                 ESP_LOGW(TAG, "straznik wylaczony");
             }
             continue;
@@ -194,6 +226,10 @@ static void safety_task(void *arg)
         }
 
         const int64_t now = esp_timer_get_time();
+        if (last_us != 0 && now - last_us > VERDICT_MAX_US) {
+            ESP_LOGW(TAG, "petla straznika stala %d ms", (int)((now - last_us) / 1000));
+        }
+        last_us = now;
         if (hub_links_get(FLORA_MSG_ATTITUDE, &att, sizeof att, &seq_att)) {
             att_us = now;
             have_att = true;
@@ -239,9 +275,9 @@ static void safety_task(void *arg)
             ESP_LOGW(TAG, "powody %" PRIu32 " -> %" PRIu32 " (przod %d, tyl %d, obrot %d)",
                      last_reasons, o.reasons, o.allow_fwd, o.allow_rev, o.allow_turn);
             last_reasons = o.reasons;
-            publish(&o, true);
+            post(&o, true);
         } else if (tick % (1000 / PERIOD_MS) == 0) {
-            publish(&o, true);
+            post(&o, true);
         }
     }
 }
@@ -254,6 +290,9 @@ esp_err_t hub_safety_start(void)
     s_out = (flora_guard_out_t){ .allow_fwd = true, .allow_rev = true, .allow_turn = true,
                                  .autonomy_ok = true, .power_limit = 1.0f,
                                  .front_mm = -1.0f, .rear_mm = -1.0f };
+    if (xTaskCreate(publish_task, "safety_pub", 4096, NULL, 4, &s_pub_task) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
     /* Priorytet nad telemetria i misja: werdykt ma byc swiezy. */
     if (xTaskCreate(safety_task, "safety", 4096, NULL, 6, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
