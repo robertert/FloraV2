@@ -137,9 +137,9 @@ Kamery spia, gdy robot nie jezdzi. Na czas kalibracji na postoju:
 `cmd/cams 1800` (30 min), na koniec `cmd/cams auto`.
 
 - [ ] **Ogniskowa** (`FLORA_HEAD_TAG_FOCAL_PX` w `flora_head_board.h`,
-      dzis 297 z katalogu): znacznik 300 mm na wprost na zmierzonej
+      dzis 320, pomiar 25.12.2026): znacznik 300 mm na wprost na zmierzonej
       odleglosci (np. 2000 mm), z logu glowicy (`znaczniki`) odleglosc,
-      `focal = 297 * odl_zmierzona / odl_z_logu`.
+      `focal = 320 * odl_zmierzona / odl_z_logu`.
 - [ ] **Odleglosc z ukosa** (nowy wzor z pionowych bokow): ten sam
       znacznik obrocony o 45 st wokol pionu, ta sama odleglosc - wynik
       w granicach ~3%. Potem znacznik przy brzegu kadru.

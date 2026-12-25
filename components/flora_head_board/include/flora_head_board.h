@@ -160,9 +160,9 @@
 /**
  * Bok czarnego kwadratu znacznika. 300 mm wybrane pod maksymalny zasieg:
  * AprilTag potrzebuje okolo 8 pikseli na bok, zeby zdekodowac 36h11, co
- * przy ogniskowej 297 px daje
- *     zasieg = 297 * 300 / 8 = 11,1 m
- * Przy 150 mm byloby to 5,6 m.
+ * przy ogniskowej 320 px daje
+ *     zasieg = 320 * 300 / 8 = 12 m
+ * Przy 150 mm byloby to 6 m.
  */
 #define FLORA_HEAD_TAG_SIZE_MM   300
 /**
@@ -204,21 +204,22 @@
  */
 
 /**
- * Ogniskowa w pikselach, wyliczona z katalogowego kata widzenia obiektywu.
+ * Ogniskowa w pikselach, ZMIERZONA 25.12.2026 (znacznik 300 mm, z 297):
+ *   tasma 1100 mm, kamera 1031 mm             -> 317
+ *   przejazd 556 mm wg kol, kamera 506 mm     -> 327
+ * Przyjete 320, dokladnosc ok. 2%. Wartosc z katalogu dla porownania:
  *
  * Obiektyw ma 68 stopni PO PRZEKATNEJ. Przy obrazie 320x240 daje to
  *   FOV poziomy = 2 * atan( tan(34 st) / (przekatna/szerokosc) ) = 56,7 st
  *   ogniskowa   = 160 / tan(28,35 st) = 297 px
  *
- * To WARTOSC WYJSCIOWA, nie koncowa. Katalogowy kat jest podawany
- * z tolerancja, a montaz czujnika wzgledem obiektywu tez wnosi blad.
- * Uscislij pomiarem: postaw znacznik na zmierzonej odleglosci, odczytaj
+ * Uscislenie: postaw znacznik na zmierzonej odleglosci, odczytaj
  * z logu pozorny bok w pikselach i policz
  *     ogniskowa = bok_px * odleglosc_mm / bok_znacznika_mm
  * Przy tym obiektywie dystorsja jest niewielka (to nie szerokokatny),
  * wiec jeden pomiar wystarczy.
  */
-#define FLORA_HEAD_TAG_FOCAL_PX      297.0f
+#define FLORA_HEAD_TAG_FOCAL_PX      320.0f
 
 /**
  * Kamera glowicy daje obraz ODBITY LUSTRZANIE (lewo-prawo). Sprawdzone
