@@ -22,7 +22,9 @@ static const struct {
     const char *name;
     uint8_t     src;
 } VARIANTS[FLORA_NAVCORE_VARIANTS] = {
-    { "full",      ODOM | HEAD | SUN | TAGS },
+    /* Obrot z zyroskopu: kola slizgaja sie w skrecie, a kompas w pokoju
+     * klamal o 10-20 st zaleznie od miejsca (N-01, 25.12.2026). */
+    { "full",      ODOM | GYRO | HEAD | SUN | TAGS },
     { "odom",      ODOM },
     { "head",      ODOM | HEAD },
     { "head_sun",  ODOM | HEAD | SUN },

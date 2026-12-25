@@ -231,3 +231,21 @@ postepu i bez limitu czasu. Predkosc 62-65 mm/s (zapas na skret ponizej
   w jego petli i przeterminowywala werdykt. Wysylanie przeniesione do
   osobnego zadania, do sprawdzenia na robocie.
 - [ ] powtorzyc na trawie
+
+## 2026-12-25 - N-01, okrazenie 5 m w pokoju (`testy/2026-12-25-n01/1.log`)
+
+Firmware `hub-v0.31.0`, `head-v0.12.0`. Trasa (0,0) - (1000,0) - (1000,1500) -
+(0,1500) - (0,0), dwa paliki na x = 2000. Tasma (zgrubnie, y przyjete jak cel):
+
+| Punkt | Tasma x | Pelny filtr przed palikiem: blad | Po zmianie filtra (odtworzenie) |
+|---|---|---|---|
+| (1000, 0) | 1000 | 54 mm | 54 mm |
+| (1000, 1500) | 1100 | 137 mm | 50 mm |
+| (0, 1500) | 250 | 194 mm | 88 mm |
+| (0, 0) | 150, kat kilka st w lewo | 163 mm | 60 mm |
+
+- Kompas w pokoju myli sie o 10-20 st zaleznie od miejsca, a kontrola pola
+  zwykle tego nie widzi. Zyroskop i kola pokazuja luk, gdy kompas "prosto".
+- Zmiana: `full` bierze obrot z zyroskopu, `head_sigma_floor_deg` 4 -> 40.
+  Dobrane na tym jednym nagraniu; potwierdzic nowymi przejazdami.
+- [ ] pelna seria: 3 x 5 m i 1 x 15 m, tasma x i y co 5 mm

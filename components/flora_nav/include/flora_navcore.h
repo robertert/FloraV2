@@ -49,7 +49,9 @@ typedef struct {
     flora_sungate_cfg_t sun;      /**< lat/lon/decl nadpisywane z geometrii */
     float k_wheel;                /**< wariancja drogi kola [mm^2/mm] */
     float head_every_s;           /**< kurs z glowicy do EKF najwyzej co tyle */
-    float head_sigma_floor_deg;   /**< podloga niepewnosci kursu glowicy */
+    float head_sigma_floor_deg;   /**< podloga niepewnosci kursu glowicy: blad pola
+                                       trwa kilkanascie s, a pomiar jest co 0,5 s,
+                                       wiec 40 st na pomiar to ok. 7 st na blad */
     float sun_every_s;
     float sun_mag_max_age_s;      /**< kurs glowicy starszy nie jest odniesieniem slonca */
     float gyro_max_age_s;         /**< rate_z starsze nie opisuje taktu */
@@ -88,7 +90,7 @@ typedef struct {
         .sun  = FLORA_SUNGATE_DEFAULT_CFG(),                  \
         .k_wheel              = 0.5f,                         \
         .head_every_s         = 0.5f,                         \
-        .head_sigma_floor_deg = 4.0f,                         \
+        .head_sigma_floor_deg = 40.0f,                        \
         .sun_every_s          = 5.0f,                         \
         .sun_mag_max_age_s    = 2.0f,                         \
         .gyro_max_age_s       = 0.15f,                        \
