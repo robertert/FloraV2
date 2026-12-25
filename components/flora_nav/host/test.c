@@ -483,6 +483,42 @@ int main(int argc, char **argv)
         check(p_is_sane(&kg), "obrot z zyroskopu: P poprawna");
     }
 
+    /* ---- blokada palikow (nagranie 25.12.2026): kola zgubily 32 cm ---- */
+    {
+        flora_ekf_cfg_t cfg = FLORA_EKF_DEFAULT_CFG();
+        flora_ekf_t e;
+        flora_ekf_init(&e, &cfg);
+        flora_ekf_set_pose(&e, -353.0f, 1436.0f, D2R(7.3f), 65.0f, D2R(2.1f), true);
+        const float beta = D2R(-5.0f);           /* 1678 mm od palika 1 */
+        int first = 0;
+        for (int i = 1; i <= 10; i++) {
+            if (flora_ekf_update_tag(&e, 2000.0f, 1500.0f, 355.0f, 0.0f, 1678.0f + (i % 2),
+                                     beta, 54.0f, D2R(1.5f)) && !first) {
+                first = i;
+            }
+        }
+        printf("  po poslizgu: palik przyjety za %d razem, x %.0f y %.0f\n", first, e.x[0], e.x[1]);
+        check(first == 3 && fabsf(e.x[0] + 32.0f) < 40.0f, "palik po poslizgu: pozycja wraca na palik");
+
+        /* Pojedyncze bledne odczyty, za kazdym razem inne, nie przechodza. */
+        flora_ekf_set_pose(&e, 0.0f, 0.0f, 0.0f, 20.0f, D2R(2.0f), true);
+        const float bad[4] = { 900.0f, 2600.0f, 1200.0f, 2300.0f };
+        int took = 0;
+        for (int i = 0; i < 12; i++) {
+            took += flora_ekf_update_tag(&e, 2000.0f, 0.0f, 355.0f, 0.0f, bad[i % 4], 0.0f,
+                                         40.0f, D2R(1.5f));
+        }
+        check(took == 0 && fabsf(e.x[0]) < 1.0f, "rozne bledne odczyty palika: dalej odrzucane");
+
+        /* Jeden palik sie zgadza, drugi ma zle polozenie w mapie. */
+        for (int i = 0; i < 12; i++) {
+            flora_ekf_update_tag(&e, 2000.0f, 0.0f, 355.0f, 0.0f, 1645.0f, 0.0f, 40.0f, D2R(1.5f));
+            took += flora_ekf_update_tag(&e, 2500.0f, 0.0f, 355.0f, 0.0f, 1645.0f, 0.0f,
+                                         40.0f, D2R(1.5f));
+        }
+        check(took == 0 && fabsf(e.x[0]) < 20.0f, "palik zle wpisany w mape: nie ciagnie pozycji");
+    }
+
     /* ---- wariant gyro_tags w navcore: kola kreca, robot stoi ---- */
     {
         static flora_navcore_t nc;

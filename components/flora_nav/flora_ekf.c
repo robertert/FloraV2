@@ -43,6 +43,7 @@ void flora_ekf_set_pose(flora_ekf_t *ekf, float x_mm, float y_mm, float th_rad,
     ekf->x[FLORA_EKF_Y]  = y_mm;
     ekf->x[FLORA_EKF_TH] = flora_ekf_wrap(th_rad);
     ekf->heading_reject_run = 0;
+    ekf->tag_reject_run = 0;
     ekf->gyro_mis = ekf->gyro_applied = 0.0f;
 
     float pbb = forget_b ? (float)(M_PI * M_PI) : ekf->P[FLORA_EKF_B][FLORA_EKF_B];
@@ -324,6 +325,31 @@ void flora_ekf_observe_gyro(flora_ekf_t *ekf, float dth_gyro_rad)
     }
 }
 
+/** Kolejne odrzucenia tego samego palika mowia to samo, gdy innowacja stoi. */
+#define TAG_SAME_MM   80.0f
+#define TAG_SAME_RAD  0.05f
+
+/** Liczy zgodne odrzucenia; true = dosc, pora uwierzyc palikowi. */
+static bool tag_stuck(flora_ekf_t *ekf, float tag_x, float tag_y, const float y[2])
+{
+    if (ekf->cfg.tag_recover_n == 0) {
+        return false;
+    }
+    const bool same_tag = tag_x == ekf->tag_rej_x && tag_y == ekf->tag_rej_y;
+    if (ekf->tag_reject_run > 0 && !same_tag) {
+        return false;                     /* licznik prowadzi jeden palik */
+    }
+    const bool agrees = ekf->tag_reject_run > 0 &&
+                        fabsf(y[0] - ekf->tag_rej_d) < TAG_SAME_MM &&
+                        fabsf(flora_ekf_wrap(y[1] - ekf->tag_rej_b)) < TAG_SAME_RAD;
+    ekf->tag_reject_run = agrees ? ekf->tag_reject_run + 1 : 1;
+    ekf->tag_rej_x = tag_x;
+    ekf->tag_rej_y = tag_y;
+    ekf->tag_rej_d = y[0];
+    ekf->tag_rej_b = y[1];
+    return ekf->tag_reject_run >= ekf->cfg.tag_recover_n;
+}
+
 bool flora_ekf_update_tag(flora_ekf_t *ekf, float tag_x_mm, float tag_y_mm,
                           float cam_x_mm, float cam_y_mm,
                           float d_mm, float beta_rad,
@@ -358,7 +384,22 @@ bool flora_ekf_update_tag(flora_ekf_t *ekf, float tag_x_mm, float tag_y_mm,
         { 0.0f, sigma_beta_rad * sigma_beta_rad },
     };
     bool ok = kf_update(ekf, 2, y, H, R, ekf->cfg.gate_2d);
-    if (ok) ekf->n_tag++;
+    if (!ok && tag_stuck(ekf, tag_x_mm, tag_y_mm, y)) {
+        /* Pozycja jest niepewna tak, jak duza jest rozbieznosc. Theta zostaje:
+         * pilnuje jej zyroskop, a kurs ma wlasne wyjscie z blokady. */
+        const float e2 = y[0] * y[0] + r2 * y[1] * y[1];
+        ekf->P[FLORA_EKF_X][FLORA_EKF_X] += e2;
+        ekf->P[FLORA_EKF_Y][FLORA_EKF_Y] += e2;
+        ok = kf_update(ekf, 2, y, H, R, ekf->cfg.gate_2d);
+        if (ok) {
+            ekf->n_tag_recovered++;
+            ekf->tag_shift_mm = hypotf(ekf->x[FLORA_EKF_X] - px, ekf->x[FLORA_EKF_Y] - py);
+        }
+    }
+    if (ok) {
+        ekf->n_tag++;
+        ekf->tag_reject_run = 0;
+    }
     return ok;
 }
 

@@ -430,6 +430,8 @@ static void nav_task(void *arg)
         bool still   = s_n.core.still;
         const uint32_t head_jumps = s_n.core.n_head_jumps;
         const float    jump_deg   = s_n.core.last_head_jump_deg;
+        const uint32_t tag_rec    = s_n.core.v[0].ekf.n_tag_recovered;
+        const float    tag_shift  = s_n.core.v[0].ekf.tag_shift_mm;
         int  gate    = s_n.core.sun_gate;
         pose_blob_t cur = pose_now();
         xSemaphoreGive(s_n.lock);
@@ -440,6 +442,12 @@ static void nav_task(void *arg)
             s_seen_jumps = head_jumps;
             ESP_LOGW(TAG, "skok kursu glowicy o %.1f st bez obrotu w zyroskopie - "
                           "przesuwam odniesienie (b), poza i kat zostaja", jump_deg);
+        }
+        static uint32_t s_seen_tag_rec;
+        if (tag_rec != s_seen_tag_rec) {
+            s_seen_tag_rec = tag_rec;
+            ESP_LOGW(TAG, "palik uparcie pokazuje inna pozycje - wierze palikowi, "
+                          "przesuwam o %.0f mm", tag_shift);
         }
 
         if (!stepped) {

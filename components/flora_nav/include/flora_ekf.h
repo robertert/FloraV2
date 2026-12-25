@@ -70,6 +70,14 @@ typedef struct {
      */
     uint16_t heading_recover_n;
     /**
+     * To samo dla palikow: po tylu ZGODNYCH ze soba odrzuceniach tego samego
+     * palika z rzedu rosnie niepewnosc x, y i pomiar wchodzi. Bez tego robot
+     * po poslizgu stal i odrzucal dobry palik bez konca (25.12.2026: 32 cm
+     * bledu, sigma 7 cm). Pojedynczy bledny odczyt dalej odpada, a przyjety
+     * inny palik zeruje licznik - wtedy zle jest polozenie w mapie. 0 = wyl.
+     */
+    uint16_t tag_recover_n;
+    /**
      * Martwa strefa niezgodnosci obrotu kola vs zyroskop [rad], liczonej
      * od ostatniego przyjetego kursu (flora_ekf_observe_gyro). Pokrywa
      * opoznienie ATTITUDE na poczatku i koncu skretu oraz resztkowy dryf.
@@ -86,6 +94,7 @@ typedef struct {
         .gate_1d  = 6.63f,           \
         .gate_2d  = 9.21f,           \
         .heading_recover_n = 10,     \
+        .tag_recover_n = 3,          \
         .gyro_deadband_rad = 0.035f, \
     }
 
@@ -101,6 +110,13 @@ typedef struct {
     uint32_t n_recovered_b; /**< z tego przez przesuniecie b (zyroskop dzialal) */
     uint16_t gyro_ticks;  /**< ile krokow predykcji temu byl zyroskop; 0 = brak */
     uint16_t heading_reject_run;  /**< odrzucenia kursu z rzedu */
+
+    /* wyjscie z blokady palikow (tag_recover_n) */
+    uint16_t tag_reject_run;
+    float    tag_rej_x, tag_rej_y;   /**< ktory palik */
+    float    tag_rej_d, tag_rej_b;   /**< jego ostatnia innowacja [mm, rad] */
+    uint32_t n_tag_recovered;
+    float    tag_shift_mm;           /**< o ile przesunelo ostatnie wyjscie */
 
     /* niezgodnosc kola vs zyroskop od ostatniego przyjetego kursu */
     float    last_dth;      /**< obrot z odometrii w ostatniej predykcji [rad] */
