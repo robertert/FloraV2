@@ -28,9 +28,16 @@
 #define MEM_CELL_MM   100.0f     /**< blizej niz tyle = ta sama przeszkoda */
 #define MEM_NEAR_MM   250.0f     /**< blizej kamera nie widzi, wiec nie kasuje */
 #define MEM_FAR_MM   1500.0f     /**< dalej odleglosc jest zbyt zgrubna */
-#define MEM_KEEP_S     60.0f
+#define MEM_KEEP_S    120.0f
 #define MEM_MIN_HITS    2
 #define MEM_MAX_HITS    5
+/* Planowanie drogi na siatce wokol robota (robot w srodku). */
+#define GRID_N         49
+#define GRID_MM     100.0f
+#define GRID_SIDE_MM   50.0f     /**< pamiec zna tylko srodek wycinka obrazu */
+#define GRID_SPARE_MM  40.0f     /**< zapas przed progiem straznika */
+#define GRID_NEAR_MM  420.0f     /**< blizej rog korpusu zahacza w obrocie: drozej */
+#define GRID_NEAR_COST 30
 #define VIEW_RANGE_MM  4000.0f   /**< "wolne do konca zasiegu" liczone jako tyle */
 #define VIEW_TIE         0.2f    /**< strony rozne mniej niz o tyle = remis */
 
@@ -216,6 +223,13 @@ static float free_length(const flora_pilot_cfg_t *c, const pt_t *pt, int n, floa
     return len;
 }
 
+/** Jak free_length, ale w kierunku punktu (x, y) i z ukladem mapy. */
+static float free_length_at(const flora_pilot_cfg_t *c, const pt_t *pt, int n,
+                            float x, float y)
+{
+    return free_length(c, pt, n, atan2f(y, x) * RAD2DEG);
+}
+
 /** Najlepsza luka w obrazie kamery i w pamieci przeszkod -> wx, wy, side. false = nie ma. */
 static bool find_gap(flora_pilot_t *p, float x, float y, float th)
 {
@@ -301,6 +315,137 @@ static bool find_gap(flora_pilot_t *p, float x, float y, float th)
     return best < 1e9f;
 }
 
+typedef enum { PLAN_NONE, PLAN_VIA, PLAN_DIRECT } plan_t;
+
+/**
+ * Najkrotsza droga do celu miedzy zapamietanymi przeszkodami, z korytarzem i
+ * progiem straznika. PLAN_VIA: p->wx, p->wy = najdalszy punkt drogi, do
+ * ktorego mozna jechac prosto. PLAN_DIRECT: prosta do celu wolna.
+ * Nieznane miejsca liczy jako wolne. Tablice statyczne: pilot jest jeden.
+ */
+static plan_t plan_path(flora_pilot_t *p, float x, float y)
+{
+    static uint16_t cost[GRID_N * GRID_N], queue[GRID_N * GRID_N];
+    static int8_t from[GRID_N * GRID_N];
+    static uint8_t queued[GRID_N * GRID_N];
+    static const int8_t DX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+    static const int8_t DY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+    flora_pilot_cfg_t wide = p->cfg;
+    wide.corridor_half_mm += GRID_SIDE_MM;
+    const flora_pilot_cfg_t *c = &wide;
+    const float ahead = c->cam_x_mm + c->stop_mm + GRID_SPARE_MM;
+    const int mid = GRID_N / 2;
+    pt_t pt[FLORA_PILOT_MEM];
+    int n = 0;
+
+    for (int i = 0; i < FLORA_PILOT_MEM; i++) {
+        if (p->mem[i].hits >= MEM_MIN_HITS) {
+            pt[n++] = (pt_t){ p->mem[i].x - x, p->mem[i].y - y };
+        }
+    }
+    const float gx = p->gx - x, gy = p->gy - y;
+    const float gd = hypotf(gx, gy);
+    if (free_length_at(c, pt, n, gx, gy) >= gd) {
+        return PLAN_DIRECT;
+    }
+
+    memset(cost, 0xff, sizeof cost);
+    memset(queued, 0, sizeof queued);
+    int head = 0, tail = 0, count = 1;
+    const int start = mid * GRID_N + mid;
+    cost[start] = 0;
+    from[start] = -1;
+    queue[tail++] = (uint16_t)start;
+    int best = -1;
+    float best_cost = 1e9f;
+    while (count > 0) {
+        const int k = queue[head];
+        head = (head + 1) % (GRID_N * GRID_N);
+        count--;
+        queued[k] = 0;
+        const int kx = k % GRID_N, ky = k / GRID_N;
+        const float ax = (kx - mid) * GRID_MM, ay = (ky - mid) * GRID_MM;
+        for (int d = 0; d < 8; d++) {
+            const int nx = kx + DX[d], ny = ky + DY[d];
+            if (nx < 0 || ny < 0 || nx >= GRID_N || ny >= GRID_N) {
+                continue;
+            }
+            const int to = ny * GRID_N + nx;
+            const float len = (d & 1) ? 1.4142f : 1.0f;
+            int step = (d & 1) ? 14 : 10;
+            if (cost[k] + step >= cost[to]) {
+                continue;
+            }
+            const float bx = ax + DX[d] * GRID_MM, by = ay + DY[d] * GRID_MM;
+            if (p->area_ok &&
+                !flora_area_allows(&p->area, p->area_margin_mm, x + bx, y + by)) {
+                continue;
+            }
+            const float ux = DX[d] / len, uy = DY[d] / len;
+            bool ok = true;
+            for (int i = 0; i < n; i++) {
+                const float ox = pt[i].x - ax, oy = pt[i].y - ay;
+                const float fx = ox * ux + oy * uy;
+                if (fx > 0.0f && fx < ahead + len * GRID_MM &&
+                    fabsf(oy * ux - ox * uy) <= c->corridor_half_mm) {
+                    ok = false;
+                    break;
+                }
+                const float qx = pt[i].x - bx, qy = pt[i].y - by;
+                if (qx * qx + qy * qy < GRID_NEAR_MM * GRID_NEAR_MM) {
+                    step = ((d & 1) ? 14 : 10) + GRID_NEAR_COST;
+                }
+            }
+            if (!ok || cost[k] + step >= cost[to]) {
+                continue;
+            }
+            cost[to] = (uint16_t)(cost[k] + step);
+            from[to] = (int8_t)d;
+            if (!queued[to]) {
+                queued[to] = 1;
+                queue[tail] = (uint16_t)to;
+                tail = (tail + 1) % (GRID_N * GRID_N);
+                count++;
+            }
+        }
+    }
+    /* Cel w siatce: jego kratka. Dalej: brzeg siatki najblizszy celowi. */
+    const bool inside = fabsf(gx) < (mid - 1) * GRID_MM && fabsf(gy) < (mid - 1) * GRID_MM;
+    for (int k = 0; k < GRID_N * GRID_N; k++) {
+        const int kx = k % GRID_N, ky = k / GRID_N;
+        if (cost[k] == 0xffff || k == start) {
+            continue;
+        }
+        const float left = hypotf(gx - (kx - mid) * GRID_MM, gy - (ky - mid) * GRID_MM);
+        const bool edge = kx == 0 || ky == 0 || kx == GRID_N - 1 || ky == GRID_N - 1;
+        if (inside ? left > GRID_MM : !edge) {
+            continue;
+        }
+        const float sum = cost[k] * 10.0f + left;
+        if (sum < best_cost) {
+            best_cost = sum;
+            best = k;
+        }
+    }
+    if (best < 0) {
+        return PLAN_NONE;
+    }
+    /* Od konca drogi: pierwszy punkt, do ktorego da sie jechac prosto. */
+    int k = best;
+    while (k != start) {
+        const float wx = (k % GRID_N - mid) * GRID_MM, wy = (k / GRID_N - mid) * GRID_MM;
+        const int d = from[k];
+        const int prev = k - DY[d] * GRID_N - DX[d];
+        if (prev == start || free_length_at(c, pt, n, wx, wy) >= hypotf(wx, wy)) {
+            p->wx = x + wx;
+            p->wy = y + wy;
+            break;
+        }
+        k = prev;
+    }
+    return PLAN_VIA;
+}
+
 /** Wybiera strone i punkt objazdu. false = nie ma gdzie (poza obszarem). */
 static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
 {
@@ -321,6 +466,19 @@ static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
     }
     if (p->n_tried < FLORA_PILOT_TRIED) {
         p->tried[p->n_tried++] = now_th;
+    }
+    /* Najpierw cala droga na mapce; ten sam kurs, co zablokowany, znaczy, ze
+     * mapka nie zna przeszkody (dalmierz) - wtedy luka z obrazu. */
+    if (p->view_ok && plan_path(p, x, y) == PLAN_VIA) {
+        const float a = diff180(atan2f(p->wy - y, p->wx - x) * RAD2DEG, now_th);
+        if (fabsf(a) > GAP_TRIED_DEG) {
+            p->side = a >= 0.0f ? 1 : -1;
+            p->side_tries[side_idx(p->side)]++;
+            p->here[side_idx(p->side)]++;
+            p->detour = true;
+            p->avoids++;
+            return true;
+        }
     }
     if (p->view_ok && p->view_fov_deg > 0.0f && find_gap(p, x, y, now_th)) {
         p->side = p->gap_side;
@@ -460,8 +618,13 @@ flora_pilot_out_t flora_pilot_update(flora_pilot_t *p, float x_mm, float y_mm,
         const float ex = p->wx - x_mm, ey = p->wy - y_mm;
         const float de = sqrtf(ex * ex + ey * ey);
         if (de <= fmaxf(c->pos_tol_mm, DETOUR_TOL_MM)) {
-            p->detour = false;
+            /* Dalej wedlug mapki: prosto na cel dopiero, gdy droga wolna. */
+            p->detour = plan_path(p, x_mm, y_mm) == PLAN_VIA;
             next_stage(p, FLORA_PILOT_TURN);
+            if (p->detour) {
+                dx = p->wx - x_mm; dy = p->wy - y_mm;
+                dist = sqrtf(dx * dx + dy * dy);
+            }
         } else if (dist > c->pos_tol_mm) {
             dx = ex; dy = ey; dist = de;
         }

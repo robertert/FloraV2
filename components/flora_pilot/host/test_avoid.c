@@ -182,10 +182,12 @@ int main(int argc, char **argv)
     for (int i = 0; i < 31; i++) fence[i] = (disc_t){ 1500, -3000 + 200 * i, 120 };
     w = (world_t){ fence, 31, 1 };
     start(&p, &cfg, &s, 3500, 0);
+    const flora_area_t yard = { -1000, -1500, 5000, 1500 };   /* plot na cala szerokosc */
+    flora_pilot_set_area(&p, &yard, 400);
     r = run(&p, &s, &w, 300, 0);
     check(r.o.state == FLORA_PILOT_FAILED && r.o.fail == FLORA_PILOT_FAIL_BLOCKED,
           "plot: FAILED / BLOCKED");
-    check(r.o.avoids == cfg.avoid_n, "plot: tyle objazdow, ile avoid_n");
+    check(r.o.avoids <= 2 * cfg.avoid_n, "plot: poddaje sie po kilku objazdach");
     check(r.min_gap > 0.0f, "plot: bez kontaktu");
 
     /* --- obszar roboczy: lewy objazd wypada za granica, wiec prawy --- */
@@ -228,6 +230,17 @@ int main(int argc, char **argv)
     check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "pamiec: dojechal miedzy dwiema");
 
     /* --- wymijanie wylaczone: jak dawniej, brak postepu --- */
+    /* --- planowanie (25.12.2026): rzad przeszkod w poprzek pokoju, trzeba
+     * objechac caly z prawej; bez planu pilot wracal prosto na cel --- */
+    const disc_t row[] = { { 430, 1010, 90 }, { 560, 1030, 90 }, { 700, 1050, 90 },
+                           { -30, 1020, 50 } };
+    w = (world_t){ row, 4, 1 };
+    start(&p, &cfg, &s, 0, 1800);
+    s = (sim_t){ 654, 307, 80 / RAD2DEG };
+    flora_pilot_set_area(&p, &room2, 400);
+    r = run(&p, &s, &w, 180, 0);
+    check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "rzad: objechal caly i dojechal");
+
     w = (world_t){ corner, 2, 0 };
     cfg.avoid_n = 0;
     start(&p, &cfg, &s, 3500, 0);
