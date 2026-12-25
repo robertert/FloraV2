@@ -88,6 +88,7 @@ static void load_ground_cfg(void)
     }
     s_ground.cam_height_mm = (float)mm;
     s_ground.forward_deg   = (float)deg;
+    s_ground.mirror        = FLORA_CAM_MIRROR;
 }
 
 /* ================= OD GLOWICY ================= */
@@ -377,7 +378,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              "\"grab_ms\":%" PRIu32 ",\"proc_ms\":%" PRIu32 ",\"height_mm\":%d,"
              "\"valid\":%u,\"lost\":%u,\"unusable\":%u,"
              "\"rx_ok\":%" PRIu32 ",\"rx_err\":%" PRIu32 ",\"tx\":%" PRIu32 ","
-             "\"geo\":{\"rings\":%u,\"r_in\":%.1f,\"r_out\":%.1f,\"fan\":%.1f,\"forward\":%.1f}}",
+             "\"geo\":{\"rings\":%u,\"r_in\":%.1f,\"r_out\":%.1f,\"fan\":%.1f,\"forward\":%.1f,\"mirror\":%s}}",
              esp_app_get_description()->version, (int)esp_reset_reason(),
              (uint32_t)(esp_timer_get_time() / 1000), left > 0 ? (int)(left / 1000000) : 0, ap.rssi,
              flora_mqtt_is_connected() ? "true" : "false",
@@ -388,7 +389,8 @@ static esp_err_t status_handler(httpd_req_t *req)
              cam_main_cams_wanted() ? "true" : "false", m.frames, m.errors, m.grab_ms, m.proc_ms,
              (int)g.cam_height_mm, valid, lost, unusable, l.frames_ok,
              l.err_crc + l.err_type + l.err_length + l.err_flags + l.err_version, l.frames_sent,
-             g.rings, g.r_in_px, g.r_out_px, g.fan_deg, g.forward_deg);
+             g.rings, g.r_in_px, g.r_out_px, g.fan_deg, g.forward_deg,
+             g.mirror ? "true" : "false");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, b);
 }

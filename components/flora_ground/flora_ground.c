@@ -132,6 +132,7 @@ int flora_ground_init(const flora_ground_cfg_t *cfg, void *arena, size_t arena_l
                 float ang = atan2f(dy, dx) * 180.0f / (float)M_PI - cfg->forward_deg;
                 while (ang < -180.0f) ang += 360.0f;
                 while (ang >  180.0f) ang -= 360.0f;
+                if (cfg->mirror) ang = -ang;
                 if (ang >= -half && ang < half) {
                     int sec  = (int)((ang + half) / step);
                     int ring = (int)((rad - cfg->r_in_px) / ring_step);

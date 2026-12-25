@@ -63,6 +63,8 @@ typedef struct {
     /** Szerokosc wachlarza i kierunek jazdy w obrazie, w stopniach. */
     float fan_deg;
     float forward_deg;
+    /** Obraz jest odbiciem widoku z gory: lewa i prawa strona zamienione. */
+    bool  mirror;
 
     /**
      * Geometria nadiru: `rho = h * tan(r / f)` dla obiektywu

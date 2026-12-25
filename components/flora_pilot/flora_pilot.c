@@ -27,9 +27,8 @@
 #define MEM_STILL_DEG   2.0f     /**< w obrocie obraz jest spozniony, wtedy nie pisze */
 #define MEM_CELL_MM   100.0f     /**< blizej niz tyle = ta sama przeszkoda */
 #define MEM_NEAR_MM   250.0f     /**< blizej kamera nie widzi, wiec nie kasuje */
-/* Nagranie z pokoju 25.12.2026: odczyty do 61 cm potwierdzaly sie z bliska w
- * ok. 40-50 %, a 69-79 cm w ok. 11 %. Dalsze zasmiecaly mapke i zamykaly droge.
- * Powyzej ok. 1 m kamera zawsze mowi "wolne", wiec z daleka nie kasuje. */
+/* Dalej odczyty sa zgrubne (pierscien ma ok. 10 cm). Powyzej ok. 1 m kamera
+ * zawsze mowi "wolne", wiec z daleka nie kasuje. */
 #define MEM_FAR_MM    650.0f
 #define MEM_CLEAR_MM  700.0f
 #define MEM_KEEP_S    120.0f

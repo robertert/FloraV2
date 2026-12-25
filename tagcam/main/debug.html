@@ -49,12 +49,12 @@ let st=null,prev=null,fps=null,seq=0,lastFrame=0,det=null,lines=[],next=0;
 const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
   try{return await fetch(u,{cache:'no-store',signal:c.signal})}finally{clearTimeout(t)}};
 
-/* Widok obrocony tak, zeby przod robota byl u gory. */
+/* Widok z gory: przod robota u gory, lewa strona robota po lewej. */
 function draw(){
   if(!st)return;
   const g=st.geo,k=2,m=cv.width/2,rad=Math.PI/180;
   cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);
-  cx.translate(m,m);cx.rotate((-90-g.forward)*rad);cx.imageSmoothingEnabled=false;
+  cx.translate(m,m);if(g.mirror)cx.scale(-1,1);cx.rotate((-90-g.forward)*rad);cx.imageSmoothingEnabled=false;
   cx.drawImage(small,-W/2*k,-H/2*k,W*k,H*k);cx.setTransform(1,0,0,1,0,0);
   if(!det||!$('over').checked)return;
   const a=s=>(-90-g.fan/2+s*g.fan/16)*rad,r=i=>(g.r_in+i*(g.r_out-g.r_in)/g.rings)*k;

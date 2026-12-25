@@ -110,6 +110,14 @@
 #define FLORA_CAM_FORWARD_DEG 141
 
 /**
+ * Obraz tej kamery jest odbity lustrzanie. Zmierzone 25.12.2026 z jazdy: przy
+ * obrocie robota w miejscu przeszkody przesuwaly sie w obrazie w zla strone
+ * (258 par klatek do 57), a po odbiciu wszystkie 60 odczytow do 54 cm trafilo
+ * w prawdziwe przedmioty (bez odbicia 60 %). Robot omijal na zla strone.
+ */
+#define FLORA_CAM_MIRROR true
+
+/**
  * Zegar wejsciowy czujnika. OV5640 przy 20 MHz robi sie goracy w kilka
  * minut, a do przeszkod wystarcza ~4 kl/s. Gdy czujnik nie ruszy przy tej
  * wartosci, main.c probuje 20 MHz.
