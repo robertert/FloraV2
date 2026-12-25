@@ -37,6 +37,7 @@ typedef struct {
     const disc_t *d;
     int n;
     int use_cam;
+    int ghosts;           /* falszywe odczyty 90 cm, jak w prawdziwej kamerze */
 } world_t;
 
 /** Straznik: przeszkoda w korytarzu przed kamera blizej niz STOP. */
@@ -103,6 +104,10 @@ static result_t run(flora_pilot_t *p, sim_t *s, const world_t *w, float max_s, i
         uint8_t sec[FLORA_PILOT_VIEW_SECTORS];
         sectors(w, s, sec);
         const int blk = blocked(w, s);
+        for (int i = 0; w->ghosts && i < FLORA_PILOT_VIEW_SECTORS; i++) {
+            if (sec[i] > 102) sec[i] = 254;             /* zasieg ok. 1 m */
+            if (sec[i] == 254 && ((int)(t / 1.5f) * 7 + i) % 6 == 0) sec[i] = 90;
+        }
         flora_pilot_sense(p, blk, w->use_cam ? sec : NULL, FOV);
         r.o = flora_pilot_update(p, s->x, s->y, s->th * RAD2DEG, DT);
         if (p->detour && !r.had_detour) {
@@ -240,6 +245,13 @@ int main(int argc, char **argv)
     flora_pilot_set_area(&p, &room2, 400);
     r = run(&p, &s, &w, 180, 0);
     check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "rzad: objechal caly i dojechal");
+
+    /* To samo z kamera, ktora widzi do 1 m i miewa falszywe odczyty 90 cm. */
+    w.ghosts = 1;
+    start(&p, &cfg, &s, 0, 1800);
+    flora_pilot_set_area(&p, &room2, 400);
+    r = run(&p, &s, &w, 180, 0);
+    check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "rzad, falszywe odczyty: dojechal");
 
     w = (world_t){ corner, 2, 0 };
     cfg.avoid_n = 0;

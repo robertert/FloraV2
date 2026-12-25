@@ -27,7 +27,11 @@
 #define MEM_STILL_DEG   2.0f     /**< w obrocie obraz jest spozniony, wtedy nie pisze */
 #define MEM_CELL_MM   100.0f     /**< blizej niz tyle = ta sama przeszkoda */
 #define MEM_NEAR_MM   250.0f     /**< blizej kamera nie widzi, wiec nie kasuje */
-#define MEM_FAR_MM   1500.0f     /**< dalej odleglosc jest zbyt zgrubna */
+/* Nagranie z pokoju 25.12.2026: odczyty do 61 cm potwierdzaly sie z bliska w
+ * ok. 40-50 %, a 69-79 cm w ok. 11 %. Dalsze zasmiecaly mapke i zamykaly droge.
+ * Powyzej ok. 1 m kamera zawsze mowi "wolne", wiec z daleka nie kasuje. */
+#define MEM_FAR_MM    650.0f
+#define MEM_CLEAR_MM  700.0f
 #define MEM_KEEP_S    120.0f
 #define MEM_MIN_HITS    2
 #define MEM_MAX_HITS    5
@@ -189,7 +193,7 @@ static void mem_update(flora_pilot_t *p, float x, float y, float th)
         const int s = (int)floorf((0.5f * p->view_fov_deg - a) / step);
         if (p->t - m->t > MEM_KEEP_S) {
             m->hits = 0;
-        } else if (d > MEM_NEAR_MM && d < MEM_FAR_MM && s >= 0 &&
+        } else if (d > MEM_NEAR_MM && d < MEM_CLEAR_MM && s >= 0 &&
                    s < FLORA_PILOT_VIEW_SECTORS && clearance(p->view[s]) > d + MEM_CELL_MM) {
             m->hits--;                     /* widac za nia wolne */
         }
@@ -323,7 +327,7 @@ typedef enum { PLAN_NONE, PLAN_VIA, PLAN_DIRECT } plan_t;
  * ktorego mozna jechac prosto. PLAN_DIRECT: prosta do celu wolna.
  * Nieznane miejsca liczy jako wolne. Tablice statyczne: pilot jest jeden.
  */
-static plan_t plan_path(flora_pilot_t *p, float x, float y)
+static plan_t plan_with(flora_pilot_t *p, float x, float y, float side_mm, float spare_mm)
 {
     static uint16_t cost[GRID_N * GRID_N], queue[GRID_N * GRID_N];
     static int8_t from[GRID_N * GRID_N];
@@ -331,9 +335,9 @@ static plan_t plan_path(flora_pilot_t *p, float x, float y)
     static const int8_t DX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
     static const int8_t DY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
     flora_pilot_cfg_t wide = p->cfg;
-    wide.corridor_half_mm += GRID_SIDE_MM;
+    wide.corridor_half_mm += side_mm;
     const flora_pilot_cfg_t *c = &wide;
-    const float ahead = c->cam_x_mm + c->stop_mm + GRID_SPARE_MM;
+    const float ahead = c->cam_x_mm + c->stop_mm + spare_mm;
     const int mid = GRID_N / 2;
     pt_t pt[FLORA_PILOT_MEM];
     int n = 0;
@@ -444,6 +448,13 @@ static plan_t plan_path(flora_pilot_t *p, float x, float y)
         k = prev;
     }
     return PLAN_VIA;
+}
+
+/** Najpierw z zapasem; w ciasnym miejscu na styk z progami straznika. */
+static plan_t plan_path(flora_pilot_t *p, float x, float y)
+{
+    const plan_t r = plan_with(p, x, y, GRID_SIDE_MM, GRID_SPARE_MM);
+    return r != PLAN_NONE ? r : plan_with(p, x, y, 0.0f, 0.0f);
 }
 
 /** Wybiera strone i punkt objazdu. false = nie ma gdzie (poza obszarem). */
