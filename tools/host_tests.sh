@@ -64,6 +64,10 @@ run mission "$OUT/mission"
 $CC $CFLAGS -Iflora_pilot/include -o "$OUT/scan" flora_pilot/host/test_scan.c flora_pilot/flora_scan.c -lm
 run scan "$OUT/scan"
 
+# shellcheck disable=SC2086
+$CC $CFLAGS -Iflora_pilot/include -o "$OUT/tagfix" flora_pilot/host/test_tagfix.c flora_pilot/flora_tagfix.c -lm
+run tagfix "$OUT/tagfix"
+
 # Obszar roboczy: prostokat z palikow, sprawdzanie celu jazdy.
 # shellcheck disable=SC2086
 $CC $CFLAGS -Iflora_pilot/include -o "$OUT/area" flora_pilot/host/test_area.c flora_pilot/flora_area.c -lm

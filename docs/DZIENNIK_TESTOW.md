@@ -248,4 +248,37 @@ Firmware `hub-v0.31.0`, `head-v0.12.0`. Trasa (0,0) - (1000,0) - (1000,1500) -
   zwykle tego nie widzi. Zyroskop i kola pokazuja luk, gdy kompas "prosto".
 - Zmiana: `full` bierze obrot z zyroskopu, `head_sigma_floor_deg` 4 -> 40.
   Dobrane na tym jednym nagraniu; potwierdzic nowymi przejazdami.
-- [ ] pelna seria: 3 x 5 m i 1 x 15 m, tasma x i y co 5 mm
+
+### Okrazenie 2, `hub-v0.32.0` (`testy/2026-12-25-n02/1.log`)
+
+Blad = pozycja robota po dojezdzie, przed poprawka z palika, wzgledem tasmy.
+"Poprzedni filtr" to odtworzenie tego samego nagrania starym kodem.
+
+| Punkt | Tasma [mm] | Robot [mm] | Blad | Poprzedni filtr |
+|---|---|---|---|---|
+| (1000, 0) | (1040, 0) | (983, 12) | 58 mm | 72 mm |
+| (1000, 1500) | (1080, 1470) | (1003, 1470) | 77 mm | 227 mm |
+| (0, 1500) | (-30, 1540) | (3, 1490) | 60 mm | 113 mm |
+| (0, 0) | (70, 0), kat 0 | (-17, 26), kat -3,4 st | 91 mm | 210 mm |
+
+- Kryterium 100 mm i 5 st spelnione; po paliku na koncu (90, -33), 1,3 st: 39 mm.
+- Zaklocenie: przed punktem 3 na chwile wypadlo kolo, `goto` wyslane drugi raz.
+  Sama odometria skonczyla ok. 1,8 m od prawdy.
+
+### Okrazenie 3, `hub-v0.32.0` (`testy/2026-12-25-n02/2.log`)
+
+Bez zaklocen; na starcie palik 2 widoczny, poza po 30 s (5, -4), -1,5 st.
+
+| Punkt | Tasma [mm] | Robot po dojezdzie | Blad | Po ok. 10 s z palikiem | Blad |
+|---|---|---|---|---|---|
+| (1000, 0) | (970, 30) | (972, 0) | 30 mm | - | - |
+| (1000, 1500) | (1070, 1520) | (1000, 1491) | 76 mm | - | - |
+| (0, 1500) | (100, 1590) | (28, 1513) | 105 mm | (120, 1541) | 53 mm |
+| (0, 0) | (30, -30), kat 3 st (strona do potwierdzenia) | (-11, -9), -2,9 st | 46 mm | (63, -40), 2,3 st | 34 mm |
+
+- Stary filtr na tym nagraniu konczy 225 mm od tasmy, nowy 41 mm.
+- `2.log` nie mial naglowka (nagrywanie bylo juz wlaczone); `2_naglowek.log` to
+  ta sama tresc z linia V/P/M z `1.log`.
+- T-08: odtworzenie daje poze koncowa robota: (90, -31) i (68, -45) mm,
+  roznica do kilku mm.
+- [ ] 3 okrazenia bez resetu (15 m), 1 x 5 m

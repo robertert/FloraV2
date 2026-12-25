@@ -42,7 +42,8 @@ def send_rec(a, state):
     try:
         subprocess.run(cmd, check=True, timeout=10)
     except (subprocess.SubprocessError, OSError) as e:
-        print(f"nie udalo sie wyslac cmd/rec {state}: {e}", file=sys.stderr)
+        # Bez tresci wyjatku: zawiera cale polecenie, razem z haslem.
+        print(f"nie udalo sie wyslac cmd/rec {state} ({type(e).__name__})", file=sys.stderr)
 
 
 def main():

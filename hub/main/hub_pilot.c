@@ -23,6 +23,7 @@
 #include "flora_area.h"
 #include "flora_mqtt.h"
 #include "flora_scan.h"
+#include "flora_tagfix.h"
 
 static const char *TAG = "pilot";
 
@@ -38,6 +39,13 @@ static bool              s_started;
 static flora_scan_t      s_scan;
 static bool              s_scanning;
 static bool              s_resume;      /**< po skanie wrocic do celu */
+/* Poprawka z palika po dojezdzie (pod s_lock). Druga runda tylko wtedy, gdy
+ * pierwsza przesunela poze tak, ze dojazd od nowa jest dluga jazda. */
+#define FIX_AGAIN_MM  300.0f
+static flora_tagfix_t    s_fix;
+static bool              s_fixing;
+static int               s_fix_round;
+static float             s_fix_x, s_fix_y, s_fix_moved_mm;
 static bool              s_goal_valid, s_goal_has_th;
 static float             s_goal_x, s_goal_y, s_goal_th;
 static float             s_since_scan_mm = SCAN_REARM_MM;
@@ -169,7 +177,8 @@ esp_err_t hub_pilot_goto(float x_mm, float y_mm)
     flora_pilot_set_cfg(&s_pilot, &cfg);
     set_area_locked();
     flora_pilot_goto(&s_pilot, x_mm, y_mm);
-    s_scanning = s_resume = false;
+    s_scanning = s_resume = s_fixing = false;
+    s_fix_round = 0;
     s_goal_valid = true; s_goal_has_th = false;
     s_goal_x = x_mm; s_goal_y = y_mm;
     xSemaphoreGive(s_lock);
@@ -192,7 +201,8 @@ esp_err_t hub_pilot_goto_pose(float x_mm, float y_mm, float th_deg)
     flora_pilot_set_cfg(&s_pilot, &cfg);
     set_area_locked();
     flora_pilot_goto_pose(&s_pilot, x_mm, y_mm, th_deg);
-    s_scanning = s_resume = false;
+    s_scanning = s_resume = s_fixing = false;
+    s_fix_round = 0;
     s_goal_valid = true; s_goal_has_th = true;
     s_goal_x = x_mm; s_goal_y = y_mm; s_goal_th = th_deg;
     xSemaphoreGive(s_lock);
@@ -211,11 +221,23 @@ esp_err_t hub_pilot_turn(float th_deg)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flora_pilot_set_cfg(&s_pilot, &cfg);
     flora_pilot_turn(&s_pilot, th_deg);
-    s_scanning = s_resume = false;
+    s_scanning = s_resume = s_fixing = false;
     s_goal_valid = false;
     xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "obrot do %.0f st", th_deg);
     return ESP_OK;
+}
+
+/** Koniec wszystkiego, co robi pilot. Na postoju przy paliku sam pilot stoi
+ *  juz w DONE, a cel nie jest zaliczony - stad jawne "przerwane". */
+static void cancel_locked(void)
+{
+    if (s_fixing && !flora_pilot_busy(&s_pilot)) {
+        s_pilot.state = FLORA_PILOT_FAILED;
+        s_pilot.fail = FLORA_PILOT_FAIL_CANCELLED;
+    }
+    flora_pilot_cancel(&s_pilot);
+    s_scanning = s_resume = s_fixing = false;
 }
 
 void hub_pilot_cancel(void)
@@ -224,9 +246,8 @@ void hub_pilot_cancel(void)
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    const bool was_busy = flora_pilot_busy(&s_pilot) || s_scanning;
-    flora_pilot_cancel(&s_pilot);
-    s_scanning = s_resume = false;
+    const bool was_busy = flora_pilot_busy(&s_pilot) || s_scanning || s_fixing;
+    cancel_locked();
     s_goal_valid = false;
     xSemaphoreGive(s_lock);
     if (was_busy) {
@@ -245,7 +266,7 @@ flora_pilot_state_t hub_pilot_state(flora_pilot_fail_t *fail)
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     /* W trakcie skanu zajety - misja nie moze wziac postoju za dojazd. */
-    const flora_pilot_state_t st = s_scanning ? FLORA_PILOT_TURN : s_pilot.state;
+    const flora_pilot_state_t st = (s_scanning || s_fixing) ? FLORA_PILOT_TURN : s_pilot.state;
     if (fail) {
         *fail = s_pilot.fail;
     }
@@ -263,6 +284,36 @@ static void scan_begin_locked(float th_deg, bool resume)
     s_since_scan_mm = 0.0f;
     flora_pilot_cancel(&s_pilot);      /* obroty skanu zleca on sam */
     s_pilot.state = FLORA_PILOT_IDLE;
+}
+
+/** Jazda do zapamietanego celu (po skanie albo poprawce). Zaklada blokade. */
+static void goal_again_locked(void)
+{
+    if (s_goal_has_th) {
+        flora_pilot_goto_pose(&s_pilot, s_goal_x, s_goal_y, s_goal_th);
+    } else {
+        flora_pilot_goto(&s_pilot, s_goal_x, s_goal_y);
+    }
+}
+
+/** Poczatek poprawki z palika; false = wylaczona, juz byla albo brak palika. */
+static bool fix_begin_locked(const hub_nav_pose_t *pose)
+{
+    const int want = (int)hub_autocfg_get(HUB_AC_P_FIX);
+    if (want <= 0 || s_fix_round >= 2 || (s_fix_round == 1 && s_fix_moved_mm < FIX_AGAIN_MM)) {
+        return false;
+    }
+    float x[HUB_NAV_MAX_TAGS], y[HUB_NAV_MAX_TAGS];
+    const int n = hub_nav_tag_points(x, y, HUB_NAV_MAX_TAGS);
+    const flora_tagfix_cfg_t cfg = FLORA_TAGFIX_DEFAULT_CFG();
+    if (!flora_tagfix_start(&s_fix, &cfg, want, x, y, n, pose->x_mm, pose->y_mm, pose->th_deg)) {
+        return false;
+    }
+    s_fix_round++;
+    s_fix_x = pose->x_mm; s_fix_y = pose->y_mm;
+    s_fix_moved_mm = 0.0f;
+    s_fixing = true;
+    return true;
 }
 
 esp_err_t hub_pilot_scan(void)
@@ -356,7 +407,7 @@ static void pilot_task(void *arg)
         prev_us = now;
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
-        bool busy = flora_pilot_busy(&s_pilot) || s_scanning;
+        bool busy = flora_pilot_busy(&s_pilot) || s_scanning || s_fixing;
         if (!busy && !was_busy) {
             xSemaphoreGive(s_lock);
             continue;
@@ -368,14 +419,14 @@ static void pilot_task(void *arg)
         o.fail = s_pilot.fail;
         bool stop_motors = false;      /* postoj w skanie: kola stoja */
         bool scan_done = false;
+        bool fix_started = false, fix_done = false;
         if (busy) {
             /* Wylaczenie przelacznika, utyk, zmiana trybu albo OTA w trakcie
              * jazdy koncza zadanie - to nie sa stany do przeczekania. */
             if (!hub_autocfg_on(HUB_AC_PILOT_EN) || flora_motors_is_stalled() ||
                 hub_drive_mode() != HUB_DRIVE_MODE_PID || hub_ota_in_progress() ||
                 !hub_nav_get(0, &pose)) {
-                flora_pilot_cancel(&s_pilot);
-                s_scanning = s_resume = false;
+                cancel_locked();
                 o.state = s_pilot.state;
                 o.fail = s_pilot.fail;
                 o.v_l = o.v_r = 0.0f;
@@ -400,11 +451,7 @@ static void pilot_task(void *arg)
                         scan_done = true;
                         if (s_resume && s_goal_valid) {
                             s_resume = false;
-                            if (s_goal_has_th) {
-                                flora_pilot_goto_pose(&s_pilot, s_goal_x, s_goal_y, s_goal_th);
-                            } else {
-                                flora_pilot_goto(&s_pilot, s_goal_x, s_goal_y);
-                            }
+                            goal_again_locked();
                         } else {
                             s_pilot.state = FLORA_PILOT_DONE;
                             s_goal_valid = false;
@@ -415,6 +462,31 @@ static void pilot_task(void *arg)
                         o.v_l = o.v_r = 0.0f;
                     }
                     o.state = s_scanning ? FLORA_PILOT_TURN : s_pilot.state;
+                } else if (s_fixing) {
+                    if (flora_pilot_busy(&s_pilot)) {
+                        o = flora_pilot_update(&s_pilot, pose.x_mm, pose.y_mm, pose.th_deg, dt);
+                    }
+                    const flora_tagfix_out_t fo =
+                        flora_tagfix_update(&s_fix, dt, !flora_pilot_busy(&s_pilot), pose.x_mm,
+                                            pose.y_mm, pose.th_deg, pose.n_tag, pose.n_rej);
+                    if (fo.turn) {
+                        flora_pilot_turn(&s_pilot, fo.th_deg);
+                    }
+                    if (fo.done) {
+                        s_fixing = false;
+                        fix_done = true;
+                        s_fix_moved_mm = hypotf(pose.x_mm - s_fix_x, pose.y_mm - s_fix_y);
+                        /* Dojazd od nowa: w tolerancji konczy sie od razu, a po
+                         * obrocie na palik ustawia jeszcze zadany kurs. */
+                        goal_again_locked();
+                    }
+                    /* Postoj; w takcie zlecenia ruchu predkosc policzy dopiero nastepny. */
+                    if (!flora_pilot_busy(&s_pilot) || fo.turn || fo.done) {
+                        stop_motors = true;
+                        o.v_l = o.v_r = 0.0f;
+                    }
+                    o.state = FLORA_PILOT_TURN;
+                    o.fail = FLORA_PILOT_FAIL_NONE;
                 } else {
                     sense_locked();
                     const int avoids = s_pilot.avoids;
@@ -424,8 +496,14 @@ static void pilot_task(void *arg)
                                  o.avoids, s_pilot.cfg.avoid_n, s_pilot.wx, s_pilot.wy);
                     }
                     const float sig = hub_autocfg_get(HUB_AC_P_SCAN_SIGMA);
-                    if (o.state == FLORA_PILOT_DONE && s_goal_valid &&
-                        hub_autocfg_on(HUB_AC_P_SCAN_STOP)) {
+                    if (o.state == FLORA_PILOT_DONE && s_goal_valid && fix_begin_locked(&pose)) {
+                        o.state = FLORA_PILOT_TURN;
+                        o.v_l = o.v_r = 0.0f;
+                        stop_motors = true;
+                        fix_started = true;
+                    } else if (o.state == FLORA_PILOT_DONE && s_goal_valid &&
+                               hub_autocfg_on(HUB_AC_P_SCAN_STOP) &&
+                               !(s_fix_round > 0 && s_fix.seen > 0)) {
                         /* Dojechal: najpierw rozejrzec sie za palikami. */
                         scan_begin_locked(pose.th_deg, false);
                         o.state = FLORA_PILOT_TURN;
@@ -443,7 +521,7 @@ static void pilot_task(void *arg)
                     }
                 }
             }
-            busy = flora_pilot_busy(&s_pilot) || s_scanning;
+            busy = flora_pilot_busy(&s_pilot) || s_scanning || s_fixing;
         } else {
             hub_nav_get(0, &pose);
         }
@@ -459,6 +537,18 @@ static void pilot_task(void *arg)
                 const esp_err_t err = hub_drive_set_speed_hold(o.v_l, o.v_r, HOLD_MS);
                 if (err != ESP_OK && err != ESP_ERR_NOT_ALLOWED) {
                     hub_pilot_cancel();
+                }
+            }
+            if (fix_started) {
+                ESP_LOGI(TAG, "dojazd (%.0f, %.0f) %.1f st - obracam sie na palik",
+                         pose.x_mm, pose.y_mm, pose.th_deg);
+            }
+            if (fix_done) {
+                if (s_fix.seen > 0) {
+                    ESP_LOGI(TAG, "poprawka z palika: pozycja przesunieta o %.0f mm (%.0f, %.0f)",
+                             s_fix_moved_mm, pose.x_mm - s_fix_x, pose.y_mm - s_fix_y);
+                } else {
+                    ESP_LOGW(TAG, "poprawka: nie widze zadnego palika, zostaje pozycja z jazdy");
                 }
             }
             if (scan_done) {

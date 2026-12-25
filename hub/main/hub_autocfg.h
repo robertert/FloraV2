@@ -102,6 +102,7 @@ typedef enum {
     HUB_AC_P_VMAX,
     HUB_AC_P_WMAX,
     HUB_AC_P_TOL_MM,
+    HUB_AC_P_FIX,
     HUB_AC_P_SCAN_STOP,
     HUB_AC_P_SCAN_SIGMA,
     HUB_AC_P_SCAN_STEP,

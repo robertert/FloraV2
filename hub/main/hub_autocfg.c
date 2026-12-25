@@ -53,6 +53,8 @@ static const struct {
     [HUB_AC_P_VMAX]     = { "p_vmax",     G_PILOT, 120, 30, FLORA_DRIVE_VMAX_LIMIT, false },
     [HUB_AC_P_WMAX]     = { "p_wmax",     G_PILOT, 25, 5, 90, false },
     [HUB_AC_P_TOL_MM]   = { "p_tol_mm",   G_PILOT, 60, 20, 500, false },
+    /* Po dojezdzie: tyle palikow obejrzec i poprawic pozycje (flora_tagfix); 0 = wyl. */
+    [HUB_AC_P_FIX]      = { "p_fix",      G_PILOT, 1, 0, 2, true },
     /* Skan palikow (hub_pilot.h): po dojezdzie, przy duzej niepewnosci. */
     [HUB_AC_P_SCAN_STOP]  = { "p_scan_stop",  G_PILOT, 0, 0, 1, true },
     [HUB_AC_P_SCAN_SIGMA] = { "p_scan_sigma", G_PILOT, 0, 0, 2000, true },
