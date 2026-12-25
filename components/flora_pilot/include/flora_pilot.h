@@ -73,6 +73,7 @@ typedef enum {
 
 #define FLORA_PILOT_VIEW_SECTORS 16
 #define FLORA_PILOT_TRIED 8
+#define FLORA_PILOT_MEM  64
 
 typedef struct {
     float track_mm;        /**< rozstaw kol */
@@ -138,6 +139,13 @@ typedef struct {
     int   avoids;          /**< objazdy w tym zadaniu */
 } flora_pilot_out_t;
 
+/** Zapamietana przeszkoda, uklad mapy. */
+typedef struct {
+    float x, y;
+    float t;               /**< kiedy ostatnio widziana (flora_pilot_t.t) */
+    int   hits;            /**< 0 = wolne miejsce w tablicy */
+} flora_pilot_mem_t;
+
 typedef struct {
     flora_pilot_cfg_t cfg;
     flora_pilot_state_t state;
@@ -169,6 +177,10 @@ typedef struct {
     float tried[FLORA_PILOT_TRIED];  /**< kursy zablokowane w tym miejscu */
     int   n_tried;
     int   gap_side;
+    /* Pamiec przeszkod: po obrocie kamera nie widzi juz tego, co z boku. */
+    flora_pilot_mem_t mem[FLORA_PILOT_MEM];
+    float mem_t;           /**< kiedy ostatnio dopisywal */
+    float mem_th;          /**< kurs przy poprzednim sprawdzeniu */
     flora_pilot_out_t last;
 } flora_pilot_t;
 

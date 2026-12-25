@@ -14,7 +14,7 @@
 #define SAME_PLACE_MM  200.0f   /**< objazd urwany blizej niz tyle = ta sama przeszkoda */
 #define AVOID_PROGRESS_MM 200.0f /**< tyle blizej celu zeruje licznik prob */
 #define GAP_STEP_DEG    5
-#define GAP_MAX_DEG    80
+#define GAP_MAX_DEG   120        /**< poza obrazem (80) liczy sie sama pamiec */
 /* Stale dobrane w symulacji na 1000 losowych scen (25.12.2026). */
 #define GAP_MIN_MM    400.0f     /**< najkrotszy odcinek objazdu */
 #define GAP_LEN_STEP_MM 100.0f
@@ -23,6 +23,14 @@
 #define GAP_TURN_MM     3.0f     /**< stopien obrotu kosztuje tyle drogi */
 #define GAP_HIT_MM    800.0f     /**< kara: po odcinku dalej cos stoi na drodze */
 #define GAP_SWITCH_MM 500.0f
+#define MEM_PERIOD_S    0.3f     /**< co ile dopisuje; kamera daje ok. 3 kl/s */
+#define MEM_STILL_DEG   2.0f     /**< w obrocie obraz jest spozniony, wtedy nie pisze */
+#define MEM_CELL_MM   100.0f     /**< blizej niz tyle = ta sama przeszkoda */
+#define MEM_NEAR_MM   250.0f     /**< blizej kamera nie widzi, wiec nie kasuje */
+#define MEM_FAR_MM   1500.0f     /**< dalej odleglosc jest zbyt zgrubna */
+#define MEM_KEEP_S     60.0f
+#define MEM_MIN_HITS    2
+#define MEM_MAX_HITS    5
 #define VIEW_RANGE_MM  4000.0f   /**< "wolne do konca zasiegu" liczone jako tyle */
 #define VIEW_TIE         0.2f    /**< strony rozne mniej niz o tyle = remis */
 
@@ -65,6 +73,9 @@ static void begin(flora_pilot_t *p, flora_pilot_state_t st)
     p->near_goal = -1.0f;
     p->side = 0;
     p->side_tries[0] = p->side_tries[1] = 0;
+    memset(p->mem, 0, sizeof p->mem);
+    p->mem_t = 0.0f;
+    p->mem_th = 1e9f;     /* pierwszy krok tylko zapamietuje kurs */
 }
 
 void flora_pilot_sense(flora_pilot_t *p, bool fwd_blocked, const uint8_t *sectors,
@@ -125,6 +136,66 @@ static bool detour_point(flora_pilot_t *p, int side, float x, float y, float th,
            flora_area_allows(&p->area, p->area_margin_mm, *wx, *wy);
 }
 
+static void mem_add(flora_pilot_t *p, float x, float y)
+{
+    flora_pilot_mem_t *slot = &p->mem[0];
+    for (int i = 0; i < FLORA_PILOT_MEM; i++) {
+        flora_pilot_mem_t *m = &p->mem[i];
+        if (m->hits > 0 && hypotf(m->x - x, m->y - y) < MEM_CELL_MM) {
+            m->x += 0.3f * (x - m->x);
+            m->y += 0.3f * (y - m->y);
+            m->t = p->t;
+            if (m->hits < MEM_MAX_HITS) m->hits++;
+            return;
+        }
+        /* Wolne miejsce, a gdy go nie ma - najdawniej widziana. */
+        if (slot->hits > 0 && (m->hits == 0 || m->t < slot->t)) {
+            slot = m;
+        }
+    }
+    *slot = (flora_pilot_mem_t){ .x = x, .y = y, .t = p->t, .hits = 1 };
+}
+
+/** Dopisuje biezacy obraz i zdejmuje to, czego kamera juz nie potwierdza. */
+static void mem_update(flora_pilot_t *p, float x, float y, float th)
+{
+    if (p->t - p->mem_t < MEM_PERIOD_S) {
+        return;
+    }
+    const bool still = p->mem_th < 1e8f && fabsf(diff180(th, p->mem_th)) <= MEM_STILL_DEG;
+    p->mem_t = p->t;
+    p->mem_th = th;
+    if (!still || !p->view_ok) {
+        return;
+    }
+    const float step = p->view_fov_deg / FLORA_PILOT_VIEW_SECTORS;
+    const float cx = x + p->cfg.cam_x_mm * cosf(th * DEG2RAD);
+    const float cy = y + p->cfg.cam_x_mm * sinf(th * DEG2RAD);
+
+    for (int i = 0; i < FLORA_PILOT_MEM; i++) {
+        flora_pilot_mem_t *m = &p->mem[i];
+        if (m->hits == 0) {
+            continue;
+        }
+        const float d = hypotf(m->x - cx, m->y - cy);
+        const float a = diff180(atan2f(m->y - cy, m->x - cx) * RAD2DEG, th);
+        const int s = (int)floorf((0.5f * p->view_fov_deg - a) / step);
+        if (p->t - m->t > MEM_KEEP_S) {
+            m->hits = 0;
+        } else if (d > MEM_NEAR_MM && d < MEM_FAR_MM && s >= 0 &&
+                   s < FLORA_PILOT_VIEW_SECTORS && clearance(p->view[s]) > d + MEM_CELL_MM) {
+            m->hits--;                     /* widac za nia wolne */
+        }
+    }
+    for (int i = 0; i < FLORA_PILOT_VIEW_SECTORS; i++) {
+        const float d = p->view[i] * 10.0f;
+        if (p->view[i] > 0 && p->view[i] < 254 && d < MEM_FAR_MM) {
+            const float h = (th + 0.5f * p->view_fov_deg - (i + 0.5f) * step) * DEG2RAD;
+            mem_add(p, cx + d * cosf(h), cy + d * sinf(h));
+        }
+    }
+}
+
 typedef struct { float x, y; } pt_t;
 
 /**
@@ -145,12 +216,12 @@ static float free_length(const flora_pilot_cfg_t *c, const pt_t *pt, int n, floa
     return len;
 }
 
-/** Najlepsza luka w obrazie kamery -> wx, wy, side. false = nie ma. */
+/** Najlepsza luka w obrazie kamery i w pamieci przeszkod -> wx, wy, side. false = nie ma. */
 static bool find_gap(flora_pilot_t *p, float x, float y, float th)
 {
     const flora_pilot_cfg_t *c = &p->cfg;
     const float step = p->view_fov_deg / FLORA_PILOT_VIEW_SECTORS;
-    pt_t pt[3 * FLORA_PILOT_VIEW_SECTORS + 1];
+    pt_t pt[3 * FLORA_PILOT_VIEW_SECTORS + 1 + FLORA_PILOT_MEM];
     float unk[FLORA_PILOT_VIEW_SECTORS];
     int n = 0, nu = 0;
 
@@ -170,6 +241,15 @@ static bool find_gap(flora_pilot_t *p, float x, float y, float th)
      * gdzies na wprost, kamera jej nie pokaze. */
     if (nu == 0 && free_length(c, pt, n, 0.0f) > 0.0f) {
         pt[n++] = (pt_t){ c->cam_x_mm + c->stop_mm, 0.0f };
+    }
+
+    /* Dopiero po sprawdzeniu dalmierza: pamiec nie moze go zagluszyc. */
+    for (int i = 0; i < FLORA_PILOT_MEM; i++) {
+        if (p->mem[i].hits >= MEM_MIN_HITS) {
+            const float dx = p->mem[i].x - x, dy = p->mem[i].y - y;
+            const float cs = cosf(th * DEG2RAD), sn = sinf(th * DEG2RAD);
+            pt[n++] = (pt_t){ dx * cs + dy * sn, -dx * sn + dy * cs };
+        }
     }
 
     float best = 1e9f;
@@ -368,6 +448,7 @@ flora_pilot_out_t flora_pilot_update(flora_pilot_t *p, float x_mm, float y_mm,
     }
     if (dt_s > 0.0f) {
         p->t += dt_s;
+        mem_update(p, x_mm, y_mm, th_deg);
     }
 
     float v = 0.0f, w_dps = 0.0f;

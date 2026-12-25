@@ -217,7 +217,18 @@ int main(int argc, char **argv)
     check(r.min_wy < -300.0f, "zajeta lewa: potem prawdziwa prawa strona");
     check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "zajeta lewa: dojechal");
 
+    /* --- pamiec przeszkod (25.12.2026 w pokoju): po obrocie kamera nie
+     * widzi pierwszej z dwoch, bez pamieci pilot wracal na nia i sie poddawal --- */
+    const disc_t pair[] = { { 233, 505, 100 }, { 1142, 681, 124 } };
+    w = (world_t){ pair, 2, 1 };
+    const flora_area_t room2 = { -450, -450, 1750, 2250 };
+    start(&p, &cfg, &s, 945, 1670);
+    flora_pilot_set_area(&p, &room2, 400);
+    r = run(&p, &s, &w, 180, 0);
+    check(r.o.state == FLORA_PILOT_DONE && r.min_gap > 0.0f, "pamiec: dojechal miedzy dwiema");
+
     /* --- wymijanie wylaczone: jak dawniej, brak postepu --- */
+    w = (world_t){ corner, 2, 0 };
     cfg.avoid_n = 0;
     start(&p, &cfg, &s, 3500, 0);
     r = run(&p, &s, &w, 180, 0);
