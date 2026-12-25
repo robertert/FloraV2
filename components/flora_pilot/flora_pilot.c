@@ -12,6 +12,17 @@
 
 #define DETOUR_TOL_MM   100.0f   /**< punkt posredni nie musi byc trafiony co do cm */
 #define SAME_PLACE_MM  200.0f   /**< objazd urwany blizej niz tyle = ta sama przeszkoda */
+#define AVOID_PROGRESS_MM 200.0f /**< tyle blizej celu zeruje licznik prob */
+#define GAP_STEP_DEG    5
+#define GAP_MAX_DEG    80
+/* Stale dobrane w symulacji na 1000 losowych scen (25.12.2026). */
+#define GAP_MIN_MM    400.0f     /**< najkrotszy odcinek objazdu */
+#define GAP_LEN_STEP_MM 100.0f
+#define GAP_SPARE_MM   80.0f     /**< zapas przed progiem straznika */
+#define GAP_TRIED_DEG  15.0f     /**< tak blisko zablokowanego kursu nie probuje */
+#define GAP_TURN_MM     3.0f     /**< stopien obrotu kosztuje tyle drogi */
+#define GAP_HIT_MM    800.0f     /**< kara: po odcinku dalej cos stoi na drodze */
+#define GAP_SWITCH_MM 500.0f
 #define VIEW_RANGE_MM  4000.0f   /**< "wolne do konca zasiegu" liczone jako tyle */
 #define VIEW_TIE         0.2f    /**< strony rozne mniej niz o tyle = remis */
 
@@ -50,6 +61,8 @@ static void begin(flora_pilot_t *p, flora_pilot_state_t st)
     p->t_blocked = 0.0f;
     p->detour = false;
     p->avoids = 0;
+    p->stuck = 0;
+    p->near_goal = -1.0f;
     p->side = 0;
     p->side_tries[0] = p->side_tries[1] = 0;
 }
@@ -112,12 +125,109 @@ static bool detour_point(flora_pilot_t *p, int side, float x, float y, float th,
            flora_area_allows(&p->area, p->area_margin_mm, *wx, *wy);
 }
 
+typedef struct { float x, y; } pt_t;
+
+/**
+ * Najdluzszy odcinek [mm] pod katem `a` (stopnie, + w lewo), zanim straznik
+ * by go zatrzymal; < 0 = zablokowany od razu. Punkty w ukladzie robota.
+ */
+static float free_length(const flora_pilot_cfg_t *c, const pt_t *pt, int n, float a)
+{
+    const float cs = cosf(a * DEG2RAD), sn = sinf(a * DEG2RAD);
+    float len = 1e9f;
+    for (int i = 0; i < n; i++) {
+        const float fx = pt[i].x * cs + pt[i].y * sn;
+        const float ly = -pt[i].x * sn + pt[i].y * cs;
+        if (fx > 0.0f && fabsf(ly) <= c->corridor_half_mm) {
+            len = fminf(len, fx - c->cam_x_mm - c->stop_mm - GAP_SPARE_MM);
+        }
+    }
+    return len;
+}
+
+/** Najlepsza luka w obrazie kamery -> wx, wy, side. false = nie ma. */
+static bool find_gap(flora_pilot_t *p, float x, float y, float th)
+{
+    const flora_pilot_cfg_t *c = &p->cfg;
+    const float step = p->view_fov_deg / FLORA_PILOT_VIEW_SECTORS;
+    pt_t pt[3 * FLORA_PILOT_VIEW_SECTORS + 1];
+    float unk[FLORA_PILOT_VIEW_SECTORS];
+    int n = 0, nu = 0;
+
+    for (int i = 0; i < FLORA_PILOT_VIEW_SECTORS; i++) {
+        const float ang = 0.5f * p->view_fov_deg - (i + 0.5f) * step;   /* lewo dodatnie */
+        const uint8_t v = p->view[i];
+        if (v == 0) {
+            unk[nu++] = ang;
+        } else if (v < 254) {
+            for (int k = -1; k <= 1; k++) {      /* srodek i brzegi wycinka */
+                const float h = (ang + 0.5f * k * step) * DEG2RAD;
+                pt[n++] = (pt_t){ c->cam_x_mm + v * 10.0f * cosf(h), v * 10.0f * sinf(h) };
+            }
+        }
+    }
+    /* Stoi, a kamera widzi czysto: zatrzymal dalmierz. Przeszkoda jest
+     * gdzies na wprost, kamera jej nie pokaze. */
+    if (nu == 0 && free_length(c, pt, n, 0.0f) > 0.0f) {
+        pt[n++] = (pt_t){ c->cam_x_mm + c->stop_mm, 0.0f };
+    }
+
+    float best = 1e9f;
+    for (int a = -GAP_MAX_DEG; a <= GAP_MAX_DEG; a += GAP_STEP_DEG) {
+        const float h = th + a;
+        bool ok = true;
+        for (int i = 0; i < nu && ok; i++) {
+            ok = fabsf(unk[i] - a) > c->unknown_cone_deg;
+        }
+        for (int i = 0; i < p->n_tried && ok; i++) {
+            ok = fabsf(diff180(h, p->tried[i])) > GAP_TRIED_DEG;
+        }
+        if (!ok) {
+            continue;
+        }
+        const float room = free_length(c, pt, n, (float)a);
+        for (float len = GAP_MIN_MM; len <= fmaxf(c->avoid_len_mm, GAP_MIN_MM) + 1.0f && len <= room;
+             len += GAP_LEN_STEP_MM) {
+            const float lx = len * cosf(a * DEG2RAD), ly = len * sinf(a * DEG2RAD);
+            const float wx = x + len * cosf(h * DEG2RAD), wy = y + len * sinf(h * DEG2RAD);
+            if (p->area_ok && !flora_area_allows(&p->area, p->area_margin_mm, wx, wy)) {
+                continue;
+            }
+            /* Drugi odcinek: czy z punktu posredniego widac wolna droge do celu. */
+            const float left = hypotf(p->gx - wx, p->gy - wy);
+            const float to_goal = diff180(atan2f(p->gy - wy, p->gx - wx) * RAD2DEG, th);
+            const float cs = cosf(to_goal * DEG2RAD), sn = sinf(to_goal * DEG2RAD);
+            float cost = len + left + GAP_TURN_MM * (fabsf((float)a) + fabsf(to_goal - a));
+            for (int i = 0; i < n; i++) {
+                const float dx = pt[i].x - lx, dy = pt[i].y - ly;
+                const float fx = dx * cs + dy * sn;
+                if (fx > 0.0f && fx < left + c->cam_x_mm &&
+                    fabsf(-dx * sn + dy * cs) <= c->corridor_half_mm) {
+                    cost += GAP_HIT_MM;
+                    break;
+                }
+            }
+            if (p->side != 0 && a * p->side < 0) {
+                cost += GAP_SWITCH_MM;           /* nie skakac miedzy stronami */
+            }
+            if (cost < best) {
+                best = cost;
+                p->wx = wx;
+                p->wy = wy;
+                p->gap_side = a >= 0 ? 1 : -1;
+            }
+        }
+    }
+    return best < 1e9f;
+}
+
 /** Wybiera strone i punkt objazdu. false = nie ma gdzie (poza obszarem). */
 static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
 {
     /* Objazd zablokowany, zanim robot odjechal: to dalej ta sama
      * przeszkoda. Kat liczymy od kursu, przy ktorym stanal PIERWSZY raz -
      * od biezacego "w prawo" po probie w lewo wracaloby wprost na nia. */
+    const float now_th = th;
     const bool same = p->detour &&
                       hypotf(x - p->base_x, y - p->base_y) < SAME_PLACE_MM;
     if (same) {
@@ -127,6 +237,18 @@ static bool plan_detour(flora_pilot_t *p, float x, float y, float th)
         p->base_y = y;
         p->base_th = th;
         p->here[0] = p->here[1] = 0;
+        p->n_tried = 0;
+    }
+    if (p->n_tried < FLORA_PILOT_TRIED) {
+        p->tried[p->n_tried++] = now_th;
+    }
+    if (p->view_ok && p->view_fov_deg > 0.0f && find_gap(p, x, y, now_th)) {
+        p->side = p->gap_side;
+        p->side_tries[side_idx(p->side)]++;
+        p->here[side_idx(p->side)]++;
+        p->detour = true;
+        p->avoids++;
+        return true;
     }
     const float rel = diff180(atan2f(p->gy - y, p->gx - x) * RAD2DEG, th);
     const int goal_side = rel >= 0.0f ? 1 : -1;
@@ -273,7 +395,14 @@ flora_pilot_out_t flora_pilot_update(flora_pilot_t *p, float x_mm, float y_mm,
     }
     if (c->avoid_n > 0 && p->has_point && p->t_blocked >= c->avoid_wait_s) {
         p->t_blocked = 0.0f;
-        if (p->avoids >= c->avoid_n || !plan_detour(p, x_mm, y_mm, th_deg)) {
+        /* Limit liczy proby BEZ zblizenia do celu: krotkie objazdy, ktore
+         * posuwaja robota naprzod, go nie zuzywaja. */
+        const float goal = hypotf(p->gx - x_mm, p->gy - y_mm);
+        if (p->near_goal < 0.0f || goal < p->near_goal - AVOID_PROGRESS_MM) {
+            p->near_goal = goal;
+            p->stuck = 0;
+        }
+        if (p->stuck++ >= c->avoid_n || !plan_detour(p, x_mm, y_mm, th_deg)) {
             p->state = FLORA_PILOT_FAILED;
             p->fail = FLORA_PILOT_FAIL_BLOCKED;
             o.state = p->state;

@@ -77,6 +77,7 @@ static void load_cfg(flora_pilot_cfg_t *c)
     c->pos_tol_mm = hub_autocfg_get(HUB_AC_P_TOL_MM);
     c->avoid_n    = (int)hub_autocfg_get(HUB_AC_P_AVOID_N);
     c->avoid_len_mm = hub_autocfg_get(HUB_AC_P_AVOID_MM);
+    c->stop_mm    = hub_autocfg_get(HUB_AC_G_FRONT_MM);   /* prog straznika */
     if (c->w_min_dps > c->w_max_dps) {
         c->w_min_dps = c->w_max_dps;
     }
@@ -419,7 +420,7 @@ static void pilot_task(void *arg)
                     const int avoids = s_pilot.avoids;
                     o = flora_pilot_update(&s_pilot, pose.x_mm, pose.y_mm, pose.th_deg, dt);
                     if (o.avoids != avoids && o.detour) {
-                        ESP_LOGW(TAG, "przeszkoda - objazd %d/%d przez (%.0f, %.0f)",
+                        ESP_LOGW(TAG, "przeszkoda - objazd %d (limit %d bez zblizenia) przez (%.0f, %.0f)",
                                  o.avoids, s_pilot.cfg.avoid_n, s_pilot.wx, s_pilot.wy);
                     }
                     const float sig = hub_autocfg_get(HUB_AC_P_SCAN_SIGMA);

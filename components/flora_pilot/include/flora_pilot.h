@@ -33,6 +33,12 @@
  * Objazd nie omija straznika: kazdy odcinek dalej jedzie tylko za jego
  * zgoda, a obrot w miejscu straznik puszcza zawsze.
  *
+ * LUKA: gdy jest swiezy obraz, zamiast stalych katow pilot ocenia kierunki
+ * co 5 st od -80 do 80 i kilka dlugosci odcinka (do avoid_len_mm). Odpada
+ * kierunek, w ktorym korytarz robota zahacza o sektor z przeszkoda, "nie
+ * wiem" albo kurs juz tu zablokowany. Z reszty bierze najkrotsza droge
+ * do celu. Bez obrazu albo bez luki - stale katy, jak wyzej.
+ *
  * ZAKONCZENIE BEZ CELU: brak postepu przez no_progress_s (poslizg, pod
  * gorke, straznik przy wylaczonym wymijaniu), przekroczony timeout_s albo
  * wyczerpane objazdy. Decyzje, co dalej, podejmuje warstwa wyzej.
@@ -66,6 +72,7 @@ typedef enum {
 } flora_pilot_fail_t;
 
 #define FLORA_PILOT_VIEW_SECTORS 16
+#define FLORA_PILOT_TRIED 8
 
 typedef struct {
     float track_mm;        /**< rozstaw kol */
@@ -82,11 +89,16 @@ typedef struct {
     float no_progress_s;
     float progress_mm;     /**< tyle zblizenia (albo st obrotu x10) liczy sie jako postep */
     float timeout_s;       /**< 0 = bez limitu */
-    int   avoid_n;         /**< najwiecej objazdow na zadanie; 0 = bez wymijania */
+    int   avoid_n;         /**< najwiecej objazdow bez zblizenia do celu; 0 = bez wymijania */
     float avoid_wait_s;    /**< tyle stania przed przeszkoda, zanim objazd */
     float avoid_len_mm;    /**< dlugosc odcinka objazdu */
     float avoid_deg;       /**< kat pierwszego objazdu od biezacego kursu */
     float avoid_step_deg;  /**< o tyle mocniej przy kazdej kolejnej probie */
+    /* Szukanie luki: te same progi, co w strazniku. */
+    float corridor_half_mm;
+    float stop_mm;         /**< od kamery wzdluz jazdy */
+    float unknown_cone_deg;
+    float cam_x_mm;        /**< kamera przed osia kol */
 } flora_pilot_cfg_t;
 
 #define FLORA_PILOT_DEFAULT_CFG()   \
@@ -110,6 +122,10 @@ typedef struct {
         .avoid_len_mm   = 700.0f,   \
         .avoid_deg      = 45.0f,    \
         .avoid_step_deg = 25.0f,    \
+        .corridor_half_mm = 290.0f, \
+        .stop_mm        = 350.0f,   \
+        .unknown_cone_deg = 30.0f,  \
+        .cam_x_mm       = 295.0f,   \
     }
 
 typedef struct {
@@ -143,11 +159,16 @@ typedef struct {
     float t_blocked;       /**< jak dlugo stoi przed przeszkoda w DRIVE */
     bool  detour;
     float wx, wy;          /**< punkt posredni objazdu */
-    int   avoids;
+    int   avoids;          /**< wszystkie objazdy w zadaniu */
+    int   stuck;           /**< objazdy bez zblizenia do celu, limit avoid_n */
+    float near_goal;       /**< najblizej celu przy zatrzymaniu; < 0 = brak */
     int   side;            /**< +1 lewo, -1 prawo; 0 = jeszcze nie wybrana */
     int   side_tries[2];   /**< proby po prawej [0] i lewej [1] */
     float base_x, base_y, base_th;  /**< gdzie i pod jakim kursem stanal pierwszy raz */
     int   here[2];         /**< proby w tym miejscu, jak side_tries */
+    float tried[FLORA_PILOT_TRIED];  /**< kursy zablokowane w tym miejscu */
+    int   n_tried;
+    int   gap_side;
     flora_pilot_out_t last;
 } flora_pilot_t;
 
