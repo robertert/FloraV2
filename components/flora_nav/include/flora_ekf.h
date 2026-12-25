@@ -116,6 +116,7 @@ typedef struct {
     float    tag_rej_x, tag_rej_y;   /**< ktory palik */
     float    tag_rej_d, tag_rej_b;   /**< jego ostatnia innowacja [mm, rad] */
     uint32_t n_tag_recovered;
+    float    fix_x, fix_y;           /**< gdzie ostatnio pozycja byla pewna (palik, reset) */
     float    tag_shift_mm;           /**< o ile przesunelo ostatnie wyjscie */
 
     /* niezgodnosc kola vs zyroskop od ostatniego przyjetego kursu */
@@ -203,6 +204,15 @@ void flora_ekf_observe_gyro(flora_ekf_t *ekf, float dth_gyro_rad);
  * @return true gdy przyjety, false gdy odrzucony przez bramke
  */
 bool flora_ekf_update_heading(flora_ekf_t *ekf, float psi_rad, float sigma_rad);
+
+/**
+ * Kompas i kola rozeszly sie o `rad` i nie wiadomo, kto ma racje: theta i b
+ * zostaja, ale staja sie WSPOLNIE niepewne (psi = b - theta bez zmian).
+ * Pozycja tez: blad kursu na drodze od ostatniego palika to blad w bok.
+ * Rozstrzygaja paliki. Bez tego filtr byl pewny zlego kursu (25.12.2026: 18 st)
+ * i odczyt palika zamienial blad kursu na blad y.
+ */
+void flora_ekf_doubt_heading(flora_ekf_t *ekf, float rad);
 
 /**
  * Pomiar znacznika o znanym polozeniu.

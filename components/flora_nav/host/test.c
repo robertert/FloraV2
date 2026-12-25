@@ -500,6 +500,39 @@ int main(int argc, char **argv)
         printf("  po poslizgu: palik przyjety za %d razem, x %.0f y %.0f\n", first, e.x[0], e.x[1]);
         check(first == 3 && fabsf(e.x[0] + 32.0f) < 40.0f, "palik po poslizgu: pozycja wraca na palik");
 
+        /* Przejazd z 25.12.2026: kompas przeskoczyl o 17 st, filtr zostawil
+         * zly kurs. Dwa rozne paliki po kolei maja naprawic x, y i kurs.
+         * Prawda policzona z obu palikow: ok. (641, 2084), -15 st. */
+        for (int doubt = 0; doubt <= 1; doubt++) {
+            flora_ekf_set_pose(&e, 44.0f, 1521.0f, D2R(-3.7f), 64.0f, D2R(4.6f), true);
+            flora_ekf_update_heading(&e, D2R(236.4f), D2R(2.0f));
+            e.fix_x = 74.0f; e.fix_y = 27.0f;      /* ostatni palik przed przeskokiem */
+            if (doubt) flora_ekf_doubt_heading(&e, D2R(17.0f));
+            for (int i = 0; i < 9; i++) {
+                flora_ekf_update_tag(&e, 2000.0f, 0.0f, 355.0f, 0.0f, 2090.0f, D2R(-24.2f),
+                                     62.0f, D2R(1.5f));
+            }
+            printf("    po pierwszym paliku (prawda 343 1789 -25): %.0f %.0f %.1f sigma %.0f\n",
+                   e.x[0], e.x[1], R2D(e.x[2]), flora_ekf_pos_sigma_max(&e));
+            /* przejazd: 420 mm w kierunku 63 st (wg starego kursu), potem powrot kursu */
+            const float turn = D2R(66.8f) * 0.5f * e.cfg.track_mm / 50.0f;
+            for (int i = 0; i < 50; i++) flora_ekf_predict_odom(&e, -turn, turn, 0.02f);
+            for (int i = 0; i < 42; i++) flora_ekf_predict_odom(&e, 10.0f, 10.0f, 0.02f);
+            const float back = D2R(-56.2f) * 0.5f * e.cfg.track_mm / 50.0f;
+            for (int i = 0; i < 50; i++) flora_ekf_predict_odom(&e, -back, back, 0.02f);
+            for (int i = 0; i < 12; i++) {
+                flora_ekf_update_tag(&e, 2000.0f, 1500.0f, 355.0f, 0.0f, 1142.0f, D2R(-12.1f),
+                                     43.0f, D2R(1.5f));
+            }
+            printf("  przeskok kompasu, %s: x %.0f y %.0f kurs %.1f, sigma %.0f mm\n",
+                   doubt ? "kurs niepewny" : "po staremu", e.x[0], e.x[1], R2D(e.x[2]),
+                   flora_ekf_pos_sigma_max(&e));
+            if (doubt) {
+                check(hypotf(e.x[0] - 641.0f, e.x[1] - 2084.0f) < 150.0f &&
+                      fabsf(R2D(e.x[2]) + 14.7f) < 6.0f, "dwa paliki naprawiaja pozycje i kurs");
+            }
+        }
+
         /* Pojedyncze bledne odczyty, za kazdym razem inne, nie przechodza. */
         flora_ekf_set_pose(&e, 0.0f, 0.0f, 0.0f, 20.0f, D2R(2.0f), true);
         const float bad[4] = { 900.0f, 2600.0f, 1200.0f, 2300.0f };

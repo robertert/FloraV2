@@ -44,6 +44,8 @@ void flora_ekf_set_pose(flora_ekf_t *ekf, float x_mm, float y_mm, float th_rad,
     ekf->x[FLORA_EKF_TH] = flora_ekf_wrap(th_rad);
     ekf->heading_reject_run = 0;
     ekf->tag_reject_run = 0;
+    ekf->fix_x = x_mm;
+    ekf->fix_y = y_mm;
     ekf->gyro_mis = ekf->gyro_applied = 0.0f;
 
     float pbb = forget_b ? (float)(M_PI * M_PI) : ekf->P[FLORA_EKF_B][FLORA_EKF_B];
@@ -271,6 +273,18 @@ static bool kf_update(flora_ekf_t *ekf, int m, const float *y,
     return true;
 }
 
+void flora_ekf_doubt_heading(flora_ekf_t *ekf, float rad)
+{
+    const float v = rad * rad;
+    ekf->P[FLORA_EKF_TH][FLORA_EKF_TH] += v;
+    ekf->P[FLORA_EKF_B][FLORA_EKF_B]   += v;
+    ekf->P[FLORA_EKF_TH][FLORA_EKF_B]  += v;
+    ekf->P[FLORA_EKF_B][FLORA_EKF_TH]  += v;
+    const float d = hypotf(ekf->x[FLORA_EKF_X] - ekf->fix_x, ekf->x[FLORA_EKF_Y] - ekf->fix_y);
+    ekf->P[FLORA_EKF_X][FLORA_EKF_X] += v * d * d;
+    ekf->P[FLORA_EKF_Y][FLORA_EKF_Y] += v * d * d;
+}
+
 bool flora_ekf_update_heading(flora_ekf_t *ekf, float psi_rad, float sigma_rad)
 {
     float pred = ekf->x[FLORA_EKF_B] - ekf->x[FLORA_EKF_TH];
@@ -284,7 +298,8 @@ bool flora_ekf_update_heading(flora_ekf_t *ekf, float psi_rad, float sigma_rad)
      * Po powiekszeniu P innowacja miesci sie w 1 sigma i bramka przepuszcza. */
     if (!ok && ekf->cfg.heading_recover_n &&
         ++ekf->heading_reject_run >= ekf->cfg.heading_recover_n) {
-        if (ekf->gyro_ticks > 0) {
+        const bool shift_b = ekf->gyro_ticks > 0;
+        if (shift_b) {
             /* Kola i zyroskop zgodnie trzymaja obrot - przesunelo sie
              * odniesienie kursu, nie robot. Theta zostaje. */
             ekf->P[FLORA_EKF_B][FLORA_EKF_B] += y[0] * y[0];
@@ -295,6 +310,9 @@ bool flora_ekf_update_heading(flora_ekf_t *ekf, float psi_rad, float sigma_rad)
         ekf->heading_reject_run = 0;
         ekf->n_recovered++;
         ok = kf_update(ekf, 1, y, H, R, ekf->cfg.gate_1d);
+        if (shift_b) {
+            flora_ekf_doubt_heading(ekf, y[0]);
+        }
     }
     if (ok) {
         ekf->n_heading++;
@@ -399,6 +417,8 @@ bool flora_ekf_update_tag(flora_ekf_t *ekf, float tag_x_mm, float tag_y_mm,
     if (ok) {
         ekf->n_tag++;
         ekf->tag_reject_run = 0;
+        ekf->fix_x = ekf->x[FLORA_EKF_X];
+        ekf->fix_y = ekf->x[FLORA_EKF_Y];
     }
     return ok;
 }

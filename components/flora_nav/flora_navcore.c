@@ -295,6 +295,7 @@ bool flora_navcore_step(flora_navcore_t *c, const flora_navcore_in_t *in)
                         flora_ekf_t *e = &c->v[i].ekf;
                         if (c->v[i].src & HEAD) {
                             e->x[FLORA_EKF_B] = flora_ekf_wrap(e->x[FLORA_EKF_B] + D2R(jump));
+                            flora_ekf_doubt_heading(e, D2R(jump));
                         }
                     }
                     c->n_head_jumps++;
