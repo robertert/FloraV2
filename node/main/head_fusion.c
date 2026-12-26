@@ -627,15 +627,16 @@ static void send_attitude(int64_t sample_us, const flora_icm20948_data_t *d)
         quality = (uint8_t)(q < 0.0f ? 0.0f : q);
     }
 
+    const head_attitude_t tilt = head_robot_tilt(s_f.att);
     flora_attitude_t m = {
         .timestamp_us  = head_cmd_stamp(sample_us),
-        .heading_cdeg  = (uint16_t)lroundf(head_wrap360(s_f.kf.psi) * 100.0f) % 36000,
+        .heading_cdeg  = (uint16_t)lroundf(head_robot_heading(s_f.kf.psi) * 100.0f) % 36000,
         /* Tempo BEZ dryfu (bz z filtra, ZUPT na postoju): bryla calkuje je
          * w wariancie z zyroskopem i w wykrywaniu skokow kursu - z surowym
          * dryfem ok. 0,4 st/s dawalo ok. 24 st na minute (22.11.2026). */
         .rate_z_cdps   = (int16_t)lroundf((heading_rate_dps(d) - s_f.kf.bz) * 100.0f),
-        .pitch_cdeg    = (int16_t)lroundf(s_f.att.pitch_deg * 100.0f),
-        .roll_cdeg     = (int16_t)lroundf(s_f.att.roll_deg * 100.0f),
+        .pitch_cdeg    = (int16_t)lroundf(tilt.pitch_deg * 100.0f),
+        .roll_cdeg     = (int16_t)lroundf(tilt.roll_deg * 100.0f),
         .quality       = quality,
         .flags         = flags,
         .heading_sigma_cdeg = (uint16_t)lroundf(fminf(sig, 650.0f) * 100.0f),

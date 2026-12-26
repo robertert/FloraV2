@@ -348,6 +348,20 @@ int main(int argc, char **argv)
     printf("  przechyl do 10 st: blad bez korekty %.1f st, z korekta %.3f st\n", worst_untilted, worst);
     check(worst < 0.1f, "kurs kompasowy CW (w prawo rosnie) i korekta przechylu znosi blad");
 
+    /* ================= OSIE ROBOTA (pomiar N-04, 26.12.2026) ================= */
+    {
+        head_attitude_t fwd   = head_robot_tilt((head_attitude_t){ .pitch_deg = -3.68f,  .roll_deg = -26.33f });
+        head_attitude_t left  = head_robot_tilt((head_attitude_t){ .pitch_deg = -28.67f, .roll_deg = 8.46f });
+        head_attitude_t right = head_robot_tilt((head_attitude_t){ .pitch_deg = 21.66f,  .roll_deg = 1.7f });
+        printf("  przod %.1f/%.1f, lewy %.1f/%.1f, prawy %.1f/%.1f (pitch/roll)\n",
+               fwd.pitch_deg, fwd.roll_deg, left.pitch_deg, left.roll_deg, right.pitch_deg, right.roll_deg);
+        check(fwd.pitch_deg > 25.0f && fabsf(fwd.roll_deg) < 6.0f, "przechyl do przodu: pitch dodatni");
+        check(left.roll_deg < -25.0f && fabsf(left.pitch_deg) < 10.0f, "na lewy bok: roll ujemny");
+        check(right.roll_deg > 20.0f && fabsf(right.pitch_deg) < 6.0f, "na prawy bok: roll dodatni");
+        check(fabsf(head_robot_heading(90.0f)) < 0.01f && fabsf(head_robot_heading(10.0f) - 280.0f) < 0.01f,
+              "przod robota na polnoc: kurs 0");
+    }
+
     /* ================= FILTR POCHYLENIA ================= */
     printf("\nPochylenie i przechyl (head_tilt_fuse, tau 1 s):\n");
     {

@@ -136,6 +136,32 @@ static inline float head_heading_tilt_compensated(const float m[3],
     return head_wrap360(atan2f(my, mx) * HEAD_RAD2DEG);
 }
 
+/* Plytka IMU jest zamontowana X w prawo, Y do przodu (N-04, 26.12.2026:
+ * przechyl do przodu dawal roll -26 st, na lewy bok pitch -29 st). */
+#define HEAD_IMU_YAW_DEG 90.0f   /**< azymut osi X plytki wzgledem przodu robota, CW */
+
+/** Kurs przodu robota z kursu osi X plytki. */
+static inline float head_robot_heading(float imu_heading_deg)
+{
+    return head_wrap360(imu_heading_deg - HEAD_IMU_YAW_DEG);
+}
+
+/**
+ * Pochylenie i przechyl w osiach robota (X przod, Y lewo).
+ * pitch > 0: przod w dol, roll > 0: prawy bok w dol.
+ *
+ * Tylko na wyjsciu: fuzja i kalibracje w NVS (magnetometr, poziom) licza
+ * w osiach plytki i musza w nich zostac.
+ */
+static inline head_attitude_t head_robot_tilt(head_attitude_t imu)
+{
+    float p = imu.pitch_deg * HEAD_DEG2RAD, r = imu.roll_deg * HEAD_DEG2RAD;
+    /* Pion w osiach plytki, potem obrot plytka -> robot. */
+    float ux = -sinf(p), uy = sinf(r) * cosf(p), uz = cosf(r) * cosf(p);
+    float robot[3] = { uy, -ux, uz };
+    return head_attitude_from_accel(robot);
+}
+
 /**
  * @brief Pole magnetyczne w ukladzie poziomym (te same obroty co wyzej).
  *

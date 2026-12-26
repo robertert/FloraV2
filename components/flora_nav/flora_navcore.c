@@ -183,9 +183,9 @@ static meas_t take_sun(flora_navcore_t *c, int64_t now_us, const flora_navcore_s
         .head_psi_rad     = c->head_psi,
     };
     memcpy(in.lux, sun->lux, sizeof in.lux);
-    /* ZALOZENIE DO SPRAWDZENIA: kanal N krzyza i os odniesienia kursu IMU
-     * patrza w te sama strone glowicy. Jesli nie, wyjdzie staly konflikt
-     * z magnetometrem (sun_vs_mag_deg w tele/nav_sun) do odjecia tutaj. */
+    /* ZALOZENIE DO SPRAWDZENIA w F-01: kanal N krzyza i kurs glowicy licza sie
+     * od przodu robota (glowica odejmuje obrot plytki, HEAD_IMU_YAW_DEG). Jesli
+     * nie, wyjdzie staly konflikt z magnetometrem (sun_vs_mag_deg). */
     flora_sungate_out_t out;
     flora_sungate_result_t g = flora_sungate_eval(&c->gate, &in, &out);
     if (out.vs_mag_deg != 0.0f) {
