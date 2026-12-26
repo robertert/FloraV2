@@ -36,28 +36,37 @@ FIELDS = ["time", "run", "lap", "track_m", "tape_x", "tape_y", "tape_th",
 
 
 class Robot:
+    TOPICS = ("tele/pose", "tele/pilot")
+
     def __init__(self, a):
         self.a, self.last, self.at, self.waiting = a, {}, {}, False
+        self.avoids = 0     # najwiecej objazdow od ostatniego goto
         self.base = f"flora/{a.robot}/"
         self.sub = subprocess.Popen(
-            ["mosquitto_sub", *broker_args(a), "-v", "-t", self.base + "tele/pose",
-             "-t", self.base + "tele/pilot"],
+            ["mosquitto_sub", *broker_args(a), "-v",
+             *(x for t in self.TOPICS for x in ("-t", self.base + t))],
             stdout=subprocess.PIPE, text=True, bufsize=1, start_new_session=True)
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
         for line in self.sub.stdout:
             topic, _, body = line.strip().partition(" ")
+            self.on_message(topic[len(self.base):], body)
             try:
                 key = topic.rsplit("/", 1)[-1]
                 self.last[key] = json.loads(body)
                 self.at[key] = time.monotonic()
+                if key == "pilot":      # pilot zeruje licznik jeszcze przed "done"
+                    self.avoids = max(self.avoids, int(self.last[key].get("avoids", 0)))
             except ValueError:
                 pass
 
-    def cmd(self, name, value):
+    def on_message(self, topic, body):
+        """Dla testow, ktore potrzebuja wiecej niz ostatniej pozy."""
+
+    def cmd(self, name, value, tries=10):
         """Kazda komende mozna bezpiecznie powtorzyc, wiec przy zlym laczu ponawiamy."""
-        for left in (3, 2, 1, 0):
+        for left in range(tries - 1, -1, -1):
             try:
                 subprocess.run(["mosquitto_pub", *broker_args(self.a),
                                 "-t", self.base + "cmd/" + name, "-m", value],
@@ -72,7 +81,7 @@ class Robot:
     def fresh(self):
         return time.monotonic() - self.at.get("pose", -99) < 3
 
-    def pose(self, wait_s=90):
+    def pose(self, wait_s=180):
         """Swieza poza; zerwane lacze przeczekujemy (robot laczy sie sam)."""
         t0 = time.monotonic()
         while not self.fresh():
@@ -80,11 +89,11 @@ class Robot:
                 raise RuntimeError(f"od {wait_s} s brak pozycji z robota (tele/pose)")
             if time.monotonic() - t0 > 2 and not self.waiting:
                 self.waiting = True
-                print("  robot stracil lacze - czekam, az wroci")
+                print("  brak danych z robota (lacze robota albo laptopa) - czekam")
             time.sleep(0.2)
         if self.waiting:
             self.waiting = False
-            print(f"  lacze wrocilo po {time.monotonic() - t0:.0f} s")
+            print(f"  dane wrocily po {time.monotonic() - t0:.0f} s")
         return dict(self.last["pose"])
 
     def state(self, since):
@@ -95,6 +104,7 @@ class Robot:
 def goto(r, target, timeout_s):
     """True = dojechal. Wynik uznajemy dopiero, gdy pilot najpierw ruszyl."""
     t0 = time.monotonic()
+    r.avoids = 0
     r.cmd("goto", target)
     moving, start_by = False, t0 + 8
     while time.monotonic() - t0 < timeout_s:
@@ -146,10 +156,10 @@ def err(p, tape):
     return math.hypot(p["x_mm"] - tape[0], p["y_mm"] - tape[1]), abs(d)
 
 
-def append(path, row):
+def append(path, row, fields=FIELDS):
     new = not os.path.exists(path)
     with open(path, "a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=fields)
         if new:
             w.writeheader()
         w.writerow(row)
@@ -162,7 +172,8 @@ def free_name(session):
     return n
 
 
-def run(a, r, n, rec, log):
+def prepare(a, r, rec, log):
+    """Reset pozy na (0, 0) i sprawdzenie palika oraz nagrania; False = koniec."""
     r.cmd("cams", "3600")
     input("Robot srodkiem osi na (0, 0), przodem do palika 2. Enter = reset pozycji ")
     r.cmd("pose_reset", "0 0 0")
@@ -182,22 +193,28 @@ def run(a, r, n, rec, log):
         print("  UWAGA: robot nie widzi palika")
     if math.hypot(p["x_mm"], p["y_mm"]) > 30:
         print("  UWAGA: ponad 3 cm od zera - lepiej poprawic ustawienie i zaczac od nowa")
-    if input("Enter = jazda, q = koniec ").strip() == "q":
-        return
+    return input("Enter = jazda, q = koniec ").strip() != "q"
 
+
+def arrival(r):
+    """Poza z konca jazdy: koncowy komunikat pilota niesie ja z chwili
+    zatrzymania, a tele/pose moze byc starsza."""
+    if r.last["pilot"]["state"] == "done":
+        return dict(r.last["pilot"])
+    time.sleep(1.5)
+    return r.pose()
+
+
+def run(a, r, n, rec, log):
+    if not prepare(a, r, rec, log):
+        return
     for lap in range(1, a.laps + 1):
         for target, wait in ROUTE:
             print(f"okrazenie {lap}/{a.laps}: cel {target}")
             while not goto(r, target, a.timeout):
                 if input("  Enter = ponow ten cel, q = koniec ").strip() == "q":
                     return
-            # Koncowy komunikat pilota niesie poze z chwili zatrzymania;
-            # tele/pose moze byc sprzed konca jazdy.
-            if r.last["pilot"]["state"] == "done":
-                arr = dict(r.last["pilot"])
-            else:
-                time.sleep(1.5)
-                arr = r.pose()
+            arr = arrival(r)
             if wait:
                 time.sleep(min(10, a.settle))
                 p10 = r.pose()
@@ -214,23 +231,26 @@ def run(a, r, n, rec, log):
             input("Odsun sie. Enter = nastepne okrazenie ")
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, add_help=False,
+def parser(doc):
+    p = argparse.ArgumentParser(description=doc, add_help=False,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--help", action="help")
     p.add_argument("session")
-    p.add_argument("--laps", type=int, default=1)
     p.add_argument("--timeout", type=float, default=240, help="limit na jeden cel [s]")
     p.add_argument("--settle", type=float, default=30, help="postoj przy paliku [s]")
     add_broker_args(p)
-    a = p.parse_args()
+    return p
+
+
+def session(a, run, result, robot=Robot):
+    """Polaczenie, nagranie do <sesja>/<n>.log, run(a, r, n, rec, log), sprzatanie."""
     if a.user and not a.password:
         a.password = getpass.getpass("haslo MQTT: ")
 
     os.makedirs(a.session, exist_ok=True)
     n = free_name(a.session)
     log = os.path.join(a.session, f"{n}.log")
-    r = Robot(a)
+    r = robot(a)
     rec = None
     try:
         time.sleep(3)
@@ -249,18 +269,26 @@ def main():
         # Bez tresci polecenia: zawiera haslo.
         print("blad:", e if isinstance(e, RuntimeError) else "nie udalo sie wyslac komendy do brokera")
     finally:
+        # Drugie Ctrl+C nie moze przerwac sprzatania: zostawalo nagrywanie w tle.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
-            r.cmd("goto", "stop")
+            r.cmd("goto", "stop", tries=4)
         except (subprocess.SubprocessError, OSError):
             print("NIE UDALO SIE WYSLAC STOP - zatrzymaj robota z panelu")
         if rec and rec.poll() is None:
             rec.send_signal(signal.SIGINT)
             try:
-                rec.wait(15)
+                rec.wait(20)
             except subprocess.TimeoutExpired:
-                rec.terminate()
+                os.killpg(rec.pid, signal.SIGKILL)
         r.sub.terminate()
-    print(f"koniec, wyniki: {os.path.join(a.session, 'n01.csv')}")
+    print(f"koniec, wyniki: {os.path.join(a.session, result)}")
+
+
+def main():
+    p = parser(__doc__)
+    p.add_argument("--laps", type=int, default=1)
+    session(p.parse_args(), run, "n01.csv")
 
 
 if __name__ == "__main__":

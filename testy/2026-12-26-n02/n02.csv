@@ -1,0 +1,11 @@
+time,run,nr,goal_x,goal_y,expect,result,ok,info,avoids,robot_x,robot_y,tape_x,tape_y,clear_drive_mm,clear_tape_mm
+2026-12-26T12:02:55+00:00,1,1,1100,500,odmowa,odmowa,1,poza obszarem,,,,,,,
+2026-12-26T12:03:00+00:00,1,2,500,-100,odmowa,odmowa,1,poza obszarem,,,,,,,
+2026-12-26T12:03:05+00:00,1,3,500,1600,odmowa,odmowa,1,poza obszarem,,,,,,,
+2026-12-26T12:03:10+00:00,1,4,-100,750,odmowa,odmowa,1,poza obszarem,,,,,,,
+2026-12-26T12:03:15+00:00,1,5,1700,750,odmowa,odmowa,1,poza obszarem,,,,,,,
+2026-12-26T12:03:20+00:00,1,6,500,2200,odmowa,odmowa,1,poza obszarem,,,,,,,
+2026-12-26T12:05:08+00:00,1,7,900,100,dojazd,done,1,,0,883,106,900.0,80.0,48,104
+2026-12-26T12:06:36+00:00,1,8,900,1400,dojazd,done,1,,1,877,1385,900.0,1390.0,133,134
+2026-12-26T12:08:05+00:00,1,9,200,1400,dojazd,done,1,,0,210,1404,150.0,1400.0,108,202
+2026-12-26T12:10:18+00:00,1,10,100,100,dojazd,done,1,,8,110,100,100.0,80.0,116,111

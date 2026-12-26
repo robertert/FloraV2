@@ -281,4 +281,71 @@ Bez zaklocen; na starcie palik 2 widoczny, poza po 30 s (5, -4), -1,5 st.
   ta sama tresc z linia V/P/M z `1.log`.
 - T-08: odtworzenie daje poze koncowa robota: (90, -31) i (68, -45) mm,
   roznica do kilku mm.
-- [ ] 3 okrazenia bez resetu (15 m), 1 x 5 m
+
+### N-01, 3 okrazenia bez resetu, `hub-v0.33.0` (`testy/2026-12-25-n02/10.log`, `n01.csv`)
+
+`hub-v0.33.0` po kazdym `goto` obraca robota na palik i poprawia poze (`p_fix 1`),
+wiec okrazenia 1-3 powyzej to wyniki "bez poprawki" i nie licza sie do serii.
+Trasa (0,0) - (1000,0) - (1000,1500) - (200,1500) - (0,0), 4,8 m. Tasma na (0,0).
+
+| Droga | Tasma x, y, kat | Robot po `goto` | Blad | Poprawka z palika na (0,0) | Same kola: blad |
+|---|---|---|---|---|---|
+| 4,8 m | 0, -30, 0 | 10, 1, -3,9 | 33 mm, 3,9 st | 70 mm | ok. 0,44 m |
+| 9,6 m | 0, -40, 0 | 9, 3, -3,9 | 44 mm, 3,9 st | 71 mm | ok. 0,73 m |
+| 14,4 m | 0, -40, 0 | 10, 3, -3,9 | 44 mm, 3,9 st | 54 mm | ok. 1,1 m |
+
+- Kryterium (100 mm, 5 st, blad nie rosnie z droga) spelnione. 262 odczyty
+  palikow, 0 odrzuconych. Tasma zaokraglona do ok. 1 cm.
+- Blad jest staly: y ok. 4 cm i kat 3-4 st, zawsze w te sama strone. Pasuje do
+  `cam_yaw_deg` za malego o ok. 2 st (8 zamiast 6). Nie zmieniac w trakcie serii.
+- Przejazd 4,8 m z resetem (`11.log`): tasma (0, -25), 0 st; robot (9, 5), -2,7 st;
+  blad 31 mm i 2,7 st, same kola ok. 0,19 m.
+- Drugi przejazd 4,8 m z resetem (`12.log`): tasma (0, -25), 0 st; robot (8, 4),
+  -2,6 st; blad 30 mm i 2,6 st, same kola ok. 0,27 m.
+- **N-01 zaliczone (26.12.2026):** 3 x 4,8 m: 33, 31, 30 mm i 3,9, 2,7, 2,6 st;
+  1 x 14,4 m: 44 mm i 3,9 st.
+
+### F-02 T, 20 dojazdow `goto`, `hub-v0.33.0` (26.12.2026, `testy/2026-12-26-f02/`)
+
+- **Dojechal 20 z 20**, bez ponawiania, jedna seria bez resetu pozy, 19,6 m w linii prostej.
+- Od celu wg robota: srednio 24, najwiecej 30 mm. Wg tasmy (5 rogow): srednio 61,
+  najwiecej 86 mm. Blad pozycji (robot - tasma): srednio 51, najwiecej 79 mm.
+- Czas dojazdu srednio 49 s (30-157 s), razem z poprawka z palika.
+- Objazdy z logu robota: 19 w 7 dojazdach, z tego 11 w dojezdzie 4 (157 s) i 3 w 14.
+  Kolumna `avoids` w `f02.csv` jest zanizona: pilot zeruje licznik przed `done`
+  (skrypt poprawiony po tescie).
+- Nagranie `1.log` pelne: 72325 taktow, 0 luk, 0 zlych linii.
+- Przy starcie `brak DS18B20 na GPIO41`: temperatura baterii niedostepna.
+
+### N-02 T, granica obszaru, `hub-v0.33.0` (26.12.2026, `testy/2026-12-26-n02/`)
+
+Obszar x -400..1400, y -400..1900 mm, margines srodka osi 400 mm.
+
+- **Odmowy 6 z 6** (4 cele 300 mm od granicy, 2 poza obszarem), kazda z powodem
+  "poza obszarem" w logu, robot stal.
+- **Dojazdy 4 z 4** do celow 500 mm od granicy, czyli przejazd wzdluz niej.
+- Zapas obrysu do granicy: na postoju wg tasmy 134, 104, 111, 202 mm; w jezdzie wzdluz
+  granicy (nagranie, 20 ms) co najmniej 108 mm. 48 mm wyszlo na punkcie startu,
+  gdzie tyl stoi ok. 55 mm od granicy. Obszar ani razu nie przekroczony.
+- Blad pozycji (robot - tasma): 31, 24, 60, 22 mm, mniejszy niz zapas.
+- 9 objazdow, 8 w drodze (200, 1400) - (100, 100).
+
+Falszywe przeszkody (decyzja 26.12: zostaje, robot i tak dojezdza): w F-02 i N-02 razem 28 zatrzyman
+przed "przeszkoda". W co najmniej 9 kamera wskazala miejsce, przez ktore robot w tym
+samym tescie przejechal. Dalmierz B pokazywal tam zwykle 0,8-2,5 m wolnego.
+
+### N-03 T, karton na drodze, `hub-v0.33.0` (26.12.2026, `testy/2026-12-26-n03/`)
+
+Objazdy wylaczone (`p_avoid_n 0`), progi: przod 350, tyl 300 mm. Odleglosc z tasmy.
+
+- **Bez kontaktu 10 z 10**, falszywych alarmow (postoj za daleko) 0.
+- Przodem (`goto`, 7 prob, karton na wprost, skosem, przesuniety o 15 i 25 cm):
+  350, 280, 330, 350, 340, 300, 350 mm, srednio 329. Zatrzymala kamera.
+- Tylem (jazda reczna 75 mm/s na kolo zadane, 3 proby): 200, 260, 100 mm.
+- Proba 8 ma w `n03.csv` "NIE STANAL", bo karton stal ok. 101 cm za robotem i w tej samej
+  chwili minal limit drogi skryptu (750 mm). W logu robota 12:35:02 `straznik zatrzymal
+  naped (zadana -75 / -75)`, czyli zatrzymal go straznik, zanim doszedl stop. Liczona
+  jako zatrzymanie; plik zostaje bez zmian.
+- Tyl jest slabszy: dalmierz C zlapal karton pozno (proba 8: 497, potem 219 mm; proba 10,
+  karton skosem: 639, potem 265 mm), wczesniej pokazywal ok. 0,5-0,7 m niezaleznie
+  od drogi. Dotyczy tylko jazdy recznej, `goto` nie cofa.

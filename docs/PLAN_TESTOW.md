@@ -248,7 +248,7 @@ W `tools/analysis/`. Bez pip poza matplotlib.
 | `mark.py` | wszystkie z taśmą | jest |
 | `dump_config.py` | wszystkie sesje | jest |
 | `pose_errors.py` | N-01 | do napisania po pierwszych danych |
-| `goto_stats.py` | F-02 T, N-02 T, N-03 T | do napisania |
+| `n01_run.py`, `f02_run.py`, `n02_run.py`, `n03_run.py`, `n456_run.py` | N-01, F-02 T, N-02 T, N-03 T, N-04-N-06: prowadzą przejazd, liczą wynik | są |
 | `broker_check.sh` | T-01 | jest (sprawdzony na lokalnym brokerze TLS: poprawny -> spełnione, z anonimowymi -> niespełnione) |
 | `completeness.py` | P-01, T-04 | do napisania |
 | `energy_budget.py` | E-01 T (pobór i Wh/dobę; uzysk panelu osobno) | jest (sprawdzony na danych sztucznych) |
