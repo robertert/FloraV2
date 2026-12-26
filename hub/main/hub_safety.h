@@ -43,6 +43,13 @@ float hub_safety_permit(float left, float right);
 /** Czy autonomii wolno dzialac. Przy wylaczonym strazniku zawsze true. */
 bool hub_safety_autonomy_ok(void);
 
+/**
+ * Przechyl, niskie napiecie albo brak danych z glowicy (w odroznieniu od
+ * przeszkody, ktora mozna objechac). Sam nieswiezy werdykt, np. przy
+ * zerwanym MQTT, tu sie nie liczy: naped i tak wtedy stoi.
+ */
+bool hub_safety_fault(void);
+
 /** Ostatni werdykt (do telemetrii i testow). */
 void hub_safety_get(flora_guard_out_t *out);
 

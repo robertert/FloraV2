@@ -9,7 +9,7 @@ export const PILOT_PL: Record<string, string> = {
   final: "dojeżdża do celu", done: "dojechał", failed: "nie dojechał",
 };
 export const PILOT_FAIL_PL: Record<string, string> = {
-  no_progress: "brak postępu", timeout: "za długo", cancelled: "przerwane", blocked: "przeszkoda",
+  no_progress: "brak postępu", timeout: "za długo", cancelled: "przerwane", blocked: "przeszkoda", safety: "zabezpieczenie",
 };
 export const MISSION_PL: Record<string, string> = {
   idle: "czeka", dwell: "stoi na miejscu", seek_move: "szuka miejsca",

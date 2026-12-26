@@ -69,6 +69,7 @@ typedef enum {
     FLORA_PILOT_FAIL_TIMEOUT,
     FLORA_PILOT_FAIL_CANCELLED,
     FLORA_PILOT_FAIL_BLOCKED,      /**< przeszkoda, objazdy wyczerpane */
+    FLORA_PILOT_FAIL_SAFETY,       /**< przechyl, napiecie albo brak danych z glowicy */
 } flora_pilot_fail_t;
 
 #define FLORA_PILOT_VIEW_SECTORS 16

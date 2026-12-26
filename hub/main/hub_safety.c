@@ -85,6 +85,17 @@ bool hub_safety_autonomy_ok(void)
     return ok && esp_timer_get_time() - t <= VERDICT_MAX_US;
 }
 
+bool hub_safety_fault(void)
+{
+    if (!s_running || !hub_autocfg_on(HUB_AC_GUARD_EN)) {
+        return false;
+    }
+    portENTER_CRITICAL(&s_mux);
+    const uint32_t r = s_out.reasons;
+    portEXIT_CRITICAL(&s_mux);
+    return (r & (FLORA_GUARD_TILT | FLORA_GUARD_VOLTAGE | FLORA_GUARD_STALE)) != 0;
+}
+
 void hub_safety_get(flora_guard_out_t *out)
 {
     portENTER_CRITICAL(&s_mux);

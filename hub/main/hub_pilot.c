@@ -28,6 +28,7 @@
 static const char *TAG = "pilot";
 
 #define PERIOD_MS  50
+#define FAULT_S    1.0f    /**< po tylu s przechylu albo ciszy glowicy koniec zadania */
 #define HOLD_MS    300    /**< waznosc zadanej predkosci w hub_drive */
 
 static SemaphoreHandle_t s_lock;
@@ -71,6 +72,7 @@ static const char *fail_name(flora_pilot_fail_t f)
     case FLORA_PILOT_FAIL_TIMEOUT:     return "timeout";
     case FLORA_PILOT_FAIL_CANCELLED:   return "cancelled";
     case FLORA_PILOT_FAIL_BLOCKED:     return "blocked";
+    case FLORA_PILOT_FAIL_SAFETY:      return "safety";
     default:                           return "none";
     }
 }
@@ -398,6 +400,7 @@ static void pilot_task(void *arg)
     TickType_t wake = xTaskGetTickCount();
     int64_t prev_us = esp_timer_get_time();
     bool was_busy = false;
+    float fault_s = 0.0f;
     uint32_t tick = 0;
 
     for (;; tick++) {
@@ -430,7 +433,23 @@ static void pilot_task(void *arg)
                 o.state = s_pilot.state;
                 o.fail = s_pilot.fail;
                 o.v_l = o.v_r = 0.0f;
+            } else if (hub_safety_fault()) {
+                /* Bez objazdow i obrotow: robot staje od razu, a po FAULT_S
+                 * zadanie przepada (krotsza przerwe w danych przeczekuje). */
+                stop_motors = true;
+                o.v_l = o.v_r = 0.0f;
+                fault_s += dt;
+                if (fault_s >= FAULT_S) {
+                    cancel_locked();
+                    s_goal_valid = false;
+                    s_pilot.state = FLORA_PILOT_FAILED;
+                    s_pilot.fail = FLORA_PILOT_FAIL_SAFETY;
+                }
+                /* W poprawce z palika i skanie sam pilot stoi juz w DONE. */
+                o.state = s_scanning || s_fixing ? FLORA_PILOT_TURN : s_pilot.state;
+                o.fail = s_pilot.fail;
             } else {
+                fault_s = 0.0f;
                 /* Droga od ostatniego skanu - zeby bez palikow nie skanowal w kolko. */
                 if (s_last_valid) {
                     s_since_scan_mm += hypotf(pose.x_mm - s_last_x, pose.y_mm - s_last_y);
@@ -524,6 +543,9 @@ static void pilot_task(void *arg)
             busy = flora_pilot_busy(&s_pilot) || s_scanning || s_fixing;
         } else {
             hub_nav_get(0, &pose);
+        }
+        if (!busy) {
+            fault_s = 0.0f;
         }
         xSemaphoreGive(s_lock);
 
