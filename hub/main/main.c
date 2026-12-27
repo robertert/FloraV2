@@ -127,6 +127,9 @@ void app_main(void)
     }
     /* Odliczanie do potwierdzenia nowej wersji po OTA biegnie od startu. */
     hub_ota_check_pending();
+    /* T-06: celowo wadliwa wersja, bez sprzetu i sieci - ma sie cofnac po 300 s. */
+    ESP_LOGE(TAG, "wersja testowa T-06 - nic nie uruchamiam");
+    return;
     flora_store_report_space();
     /* Przelaczniki autonomii przed sprzetem: petla napedu pyta o nie od
      * pierwszego taktu. */
