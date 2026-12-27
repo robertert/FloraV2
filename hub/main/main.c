@@ -127,6 +127,9 @@ void app_main(void)
     }
     /* Odliczanie do potwierdzenia nowej wersji po OTA biegnie od startu. */
     hub_ota_check_pending();
+    /* T-06: celowo wadliwa wersja, awaria 5 s po starcie. */
+    vTaskDelay(pdMS_TO_TICKS(5000));
+    abort();
     flora_store_report_space();
     /* Przelaczniki autonomii przed sprzetem: petla napedu pyta o nie od
      * pierwszego taktu. */
