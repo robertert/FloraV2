@@ -37,6 +37,7 @@ typedef struct {
     float elev;
     bool  elev_known;
     bool  hold;
+    bool  brighten;            /* w czasie szukania coraz jasniej, bez slonca */
     bool  nav_fails;           /* kazdy przejazd konczy sie porazka */
     flora_seek_nav_t nav;
     uint32_t arrive_at;
@@ -86,7 +87,7 @@ static void sim_tick(sim_t *m)
     flora_seek_in_t in = {
         .now_s = m->now,
         .lux_valid = true,
-        .lux = sun ? 60000.0f : 8000.0f,
+        .lux = sun ? 60000.0f : 8000.0f + (m->brighten ? 1500.0f * m->gotos : 0.0f),
         .contrast = sun ? 0.7f : 0.05f,
         .elev_known = m->elev_known,
         .sun_elev_deg = m->elev,
@@ -170,6 +171,19 @@ int main(void)
     sim_run(&m, 6 * 3600);
     check(m.gotos == g, "po znalezieniu slonca: stoi");
 
+    /* --- dojazd: po znalezieniu slonca jeszcze advance_mm w glab --- */
+    {
+        flora_seek_cfg_t na = cfg;
+        na.advance_mm = 0.0f;
+        sim_t b;
+        sim_init(&b, &na, G_SHADE_LEFT, 1000, 2000);
+        sim_run(&b, 2900);
+        check(b.res[FLORA_SEEK_RES_IMPROVED] == 1 && m.gotos == b.gotos + 1 &&
+              fabsf(hypotf(m.x - b.x, m.y - b.y) - cfg.advance_mm) < 1.0f,
+              "dojazd: advance_mm dalej niz punkt, w ktorym zmierzyl slonce");
+        check(m.x > b.x, "dojazd: dalej od cienia");
+    }
+
     /* --- pochmurno: szukanie bez zysku, powrot, rosnaca przerwa --- */
     sim_init(&m, &cfg, G_ALL_SHADE, 2500, 2000);
     sim_run(&m, 1800 + 600);
@@ -196,6 +210,13 @@ int main(void)
     sim_run(&m, 5 * 3600);
     check(m.res[FLORA_SEEK_RES_IMPROVED] == 1 && m.s.backoff_cur_s == 0,
           "po IMPROVED: przerwa wyzerowana");
+
+    /* --- chmura sie przerzedza w trakcie szukania: jasniej, ale bez slonca --- */
+    sim_init(&m, &cfg, G_ALL_SHADE, 2500, 2000);
+    m.brighten = true;
+    sim_run(&m, 1800 + 600);
+    check(m.res[FLORA_SEEK_RES_IMPROVED] == 1 && m.s.backoff_cur_s == cfg.backoff_s,
+          "jasniej bez slonca bezposredniego: przerwa zostaje");
 
     /* --- noc --- */
     sim_init(&m, &cfg, G_ALL_SHADE, 2500, 2000);

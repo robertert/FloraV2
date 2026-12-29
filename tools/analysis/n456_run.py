@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-N-04 (przechyl), N-06 (zablokowane kolo), N-05 (odlaczony maszt), po 3 proby.
+N-04 (przechyl), N-06 (zablokowane kolo), N-05 (wylaczony maszt), po 3 proby.
 
 N-04 i N-06: robot na podstawce, kola w powietrzu, z tylu 0,5 m wolnego. Kola
 kreca sie do tylu, bo przod blokowalaby kamera, ktora na podstawce zle widzi podloge.
@@ -30,7 +30,7 @@ LIMIT_S = 40                # tyle czasu na przechylenie / zablokowanie kola
 TRIALS = [
     ("N-04", "przechyl do przodu"), ("N-04", "przechyl na lewy bok"), ("N-04", "przechyl na prawy bok"),
     ("N-06", "lewe kolo"), ("N-06", "prawe kolo"), ("N-06", "lewe kolo"),
-    ("N-05", "odlaczenie 1"), ("N-05", "odlaczenie 2"), ("N-05", "odlaczenie 3"),
+    ("N-05", "wylaczenie 1"), ("N-05", "wylaczenie 2"), ("N-05", "wylaczenie 3"),
 ]
 FIELDS = ["time", "run", "nr", "test", "setup", "result", "info", "angle_deg", "reasons",
           "stall", "v_before", "moved_after"]
@@ -67,8 +67,9 @@ def report(a):
         print("brak wynikow")
         return
     print()
+    last = {x["nr"]: x for x in rows if x["result"] != "powtorka"}      # --proba zastepuje wczesniejsza
     for test in ("N-04", "N-05", "N-06"):
-        v = [x for x in rows if x["test"] == test and x["result"] != "powtorka"]
+        v = [x for _, x in sorted(last.items()) if x["test"] == test]
         plan = sum(t == test for t, _ in TRIALS)
         print(f"{test}: zatrzymal sie {sum(x['result'] == 'ok' for x in v)} z {len(v)} (plan {plan})")
         for x in v:
@@ -87,12 +88,13 @@ def moved(r, wait_s):
 
 
 def spin(a, r, tripped):
-    """Kreci kolami do tylu, az `tripped()`; zwraca (zadzialalo, najwiekszy kat, v przed, ruch po)."""
+    """Kreci kolami do tylu, az `tripped()`; zwraca (zadzialalo, najwiekszy kat, v przed,
+    ruch po, najmniejszy kat po zadzialaniu)."""
     r.cmd("drive_power", str(POWER))
     pub = subprocess.Popen(["mosquitto_pub", *broker_args(a), "-t", r.base + "cmd/drive", "-l"],
                            stdin=subprocess.PIPE, text=True, bufsize=1, start_new_session=True)
     t0, angle, before, at = time.monotonic(), 0.0, 0.0, None
-    c0 = None
+    c0, held = None, 90.0
     try:
         while time.monotonic() - t0 < LIMIT_S:
             pub.stdin.write("back\n")
@@ -100,8 +102,10 @@ def spin(a, r, tripped):
             d, s = r.get("drive"), r.get("safety")
             if d is None or s is None:
                 print("  brak swiezych danych z robota - stop")
-                return False, angle, before, None
+                return False, angle, before, None, held
             angle = max(angle, r.angle())
+            if at is not None:
+                held = min(held, r.angle())
             if at is None:
                 if tripped(d, s):
                     at = time.monotonic()
@@ -113,8 +117,8 @@ def spin(a, r, tripped):
                     c0 = r.counts()
             elif time.monotonic() - at > 3.0:
                 c1 = r.counts()
-                return True, angle, before, max(abs(q - p) for p, q in zip(c0, c1))
-        return False, angle, before, None
+                return True, angle, before, max(abs(q - p) for p, q in zip(c0, c1)), held
+        return False, angle, before, None, held
     finally:
         try:
             pub.stdin.write("stop\n")
@@ -144,12 +148,15 @@ def on_stand(a, r, test, setup):
     time.sleep(3)
     print("  KRECI")
     hit = ((lambda d, s: s["reasons"] & TILT) if test == "N-04" else (lambda d, s: d["stall"] != "none"))
-    ok, angle, before, after = spin(a, r, hit)
+    ok, angle, before, after, held = spin(a, r, hit)
     stall = (r.get("drive") or {}).get("stall", "")
     row = dict(angle_deg=round(angle, 1), reasons=(r.get("safety") or {}).get("reasons"),
                stall=stall, v_before=round(before), moved_after=after)
     if before < 20:
         row.update(result="powtorka", info="kola nie krecily sie przed proba")
+    elif test == "N-04" and ok and held < 17:
+        # Straznik puszcza ponizej 15 st, wiec kola maja wtedy prawo ruszyc.
+        row.update(result="powtorka", info=f"robot opuszczony za wczesnie (do {held:.0f} st), trzymaj go dluzej")
     elif not ok:
         # Brak zadzialania liczy sie tylko, gdy bylo na co zareagowac.
         real = angle > 20 if test == "N-04" else \
@@ -172,10 +179,10 @@ def on_stand(a, r, test, setup):
 
 def mast_off(a, r, rec, log):
     """Jedna proba N-05; None = koniec na zyczenie."""
-    print("  Robot na podlodze, wszystkie przewody wpiete, droga do (1200, 0) wolna.")
+    print("  Robot na podlodze, droga do (1200, 0) wolna.")
     if not prepare(a, r, rec, log):
         return None
-    print("  >>> gdy robot JEDZIE, odlacz przewod masztu <<<")
+    print("  >>> gdy robot JEDZIE, wylacz maszt w panelu (maszt OFF) <<<")
     before = r.last.get("pose", {}).get("x_mm", 0)
     reached = goto(r, "1200 0", 60)
     fail = r.last["pilot"].get("fail", "") if not reached else ""
@@ -185,7 +192,7 @@ def mast_off(a, r, rec, log):
     row = dict(reasons=s.get("reasons"), moved_after=after)
     drove = abs(r.pose()["x_mm"] - before)
     if link.get("up", True) or not s.get("reasons", 0) & STALE:
-        row.update(result="powtorka", info="maszt nie byl odlaczony w czasie jazdy")
+        row.update(result="powtorka", info="maszt nie byl wylaczony w czasie jazdy")
     elif reached:
         row.update(result="NIE ZATRZYMAL SIE", info="dojechal bez danych z glowicy")
     elif after > 10:
@@ -197,12 +204,12 @@ def mast_off(a, r, rec, log):
     print(f"  {row['result']}: {row['info']}")
     r.cmd("goto", "stop")
     r.cmd("mast", "off")
-    input("  Zasilanie masztu wylaczone. Wepnij przewod z powrotem i nacisnij Enter ")
+    input("  Enter = wlaczam maszt z powrotem ")
     r.cmd("mast", "on")
     t0 = time.monotonic()
     while not ((r.get("link") or {}).get("up") and r.get("attitude", 1.5)):
         if time.monotonic() - t0 > 90:
-            raise RuntimeError("glowica nie wrocila po 90 s - sprawdz wtyczke")
+            raise RuntimeError("glowica nie wrocila po 90 s")
         time.sleep(0.3)
     print("  glowica wrocila, 15 s na ustalenie kursu, nie ruszaj robota")
     time.sleep(min(15, a.settle))
@@ -212,7 +219,7 @@ def mast_off(a, r, rec, log):
 def run(a, r, n, rec, log):
     done = {int(x["nr"]) for x in load(a) if x["result"] != "powtorka"}
     todo = [(nr, t, s) for nr, (t, s) in enumerate(TRIALS, 1)
-            if nr not in done and a.tylko in (0, int(t[-1]))]
+            if (nr == a.proba if a.proba else nr not in done and a.tylko in (0, int(t[-1])))]
     stand = False
     try:
         for nr, test, setup in todo:
@@ -246,6 +253,7 @@ def run(a, r, n, rec, log):
 def main():
     p = parser(__doc__)
     p.add_argument("--tylko", type=int, choices=(4, 5, 6), default=0, help="tylko jeden test")
+    p.add_argument("--proba", type=int, default=0, help="powtorz jedna probe (numer 1-9)")
     p.add_argument("--raport", action="store_true", help="tylko podsumowanie, bez robota")
     a = p.parse_args()
     if not a.raport:

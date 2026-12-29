@@ -235,7 +235,7 @@ na 38-42. Mapa pinów: `components/flora_head_board/include/flora_head_board.h`.
 | AK09916 | 0x0C | magnetometr, widoczny po włączeniu trybu bypass |
 | BME280 | 0x76 | ciśnienie, temperatura, wilgotność |
 | TCA9548A | 0x70 | multiplekser I2C dla 4 x VEML7700 |
-| 4x VEML7700 | 0x10 (stały) | krzyż kompasu słonecznego, kanały muxa 0, 1, 6, 7 (N, E, S, W) |
+| 4x VEML7700 | 0x10 (stały) | krzyż kompasu słonecznego, kanały muxa 7, 6, 1, 0 (N, E, S, W = przód, prawo, tył, lewo) |
 
 VEML7700 ma adres zapisany na stałe, dlatego potrzebny jest multiplekser.
 Para operacji "wybierz kanał, odczytaj" nie jest niepodzielna, więc
@@ -810,10 +810,10 @@ i pozycji słońca z algorytmu NOAA.
 - rodzina **tag36h11**, kamera 68 st, 320x240, decymacja 1,0 (pełna
   rozdzielczość, maksymalny zasięg kosztem tempa: 0,3-0,5 kl/s),
 - klatka RGB565 zamieniana na szarość (z odbiciem lustrzanym) w zadaniu,
-- **ogniskowa** z katalogowego kąta: FOV poziomy 56,7 st, `f = 160 / tan(28,35 st) = 297 px`;
+- **ogniskowa** 320 px, zmierzona 25.12.2026 taśmą i przejazdem (z katalogowego kąta 56,7 st wychodzi 297);
   uściślana pomiarem znacznika na znanej odległości,
-- **rozmiar znacznika** 300 mm docelowo (zasięg `297 * 300 / 8 = 11,1 m`,
-  bo dekodowanie 36h11 wymaga ok. 8 px na bok); obecnie wydruk testowy 152 mm,
+- **rozmiar znacznika** 300 mm (zasięg `320 * 300 / 8 = 12 m`,
+  bo dekodowanie 36h11 wymaga ok. 8 px na bok); wydruk: `znaczniki/generuj.py`,
 - **azymut:** `beta = atan((u_c - w/2) / f)`, rozdzielczość 0,19 st na całym zasięgu,
 - **odległość:** głębokość z pozornego rozmiaru (podobieństwo trójkątów),
   podzielona przez `cos(beta)`,
@@ -1009,6 +1009,18 @@ Odległość z kamery jest ukośna; przy różnicy wysokości kamery i znacznika
 **Bramka Mahalanobisa** dla każdej aktualizacji: chi^2 6,63 (1D) i 9,21 (2D),
 czyli 99%. Pomiar zbyt daleki od przewidywania jest odrzucany i liczony.
 
+**Przeskok kompasu** (`flora_ekf_doubt_heading`): gdy kurs głowicy zmieni się bez
+obrotu w żyroskopie, kurs robota zostaje, ale theta i b stają się wspólnie
+niepewne o wielkość przeskoku, a pozycja o przeskok razy odległość od ostatniego
+palika. Rozstrzygają paliki: jeden nie odróżnia błędu kursu od przesunięcia w bok,
+dwa różne już tak. Przejazd z 25.12.2026: błąd ok. 52 cm -> 6 cm.
+
+**Wyjście z blokady palików:** po 3 zgodnych ze sobą odrzuceniach tego samego
+palika z rzędu (ok. 7 s postoju) rośnie niepewność x, y i pozycja wraca na palik.
+Odczyty różne od siebie dalej odpadają, a przyjęty inny palik zeruje licznik
+(wtedy błędne jest położenie w mapie). Nagranie 25.12.2026: koła zgubiły 32 cm,
+filtr odrzucił 65 dobrych odczytów z rzędu.
+
 **Wyjście z blokady bramki kursu:** po 10 odrzuceniach kursu z rzędu pomiar
 jest przyjmowany po powiększeniu niepewności o kwadrat innowacji. KTÓREJ
 niepewności - rozstrzyga żyroskop:
@@ -1033,7 +1045,7 @@ ten sam kod liczył na robocie i na komputerze nad nagraniem.
 
 | Wariant | Źródła | Temat MQTT |
 |---|---|---|
-| `full` (główny) | odometria + kurs głowicy + słońce + znaczniki | `tele/pose` |
+| `full` (główny) | droga z kół, obrót z żyroskopu, kurs głowicy, słońce, znaczniki | `tele/pose` |
 | `odom` | sama odometria | `tele/pose_odom` |
 | `head` | odometria + kurs głowicy | `tele/pose_head` |
 | `head_sun` | odometria + kurs głowicy + słońce | `tele/pose_head_sun` |
@@ -1048,7 +1060,7 @@ przejeździe. To główne narzędzie oceny w pracy.
 **Reguły taktu:**
 
 - kurs z głowicy do EKF najwyżej co 0,5 s - to wyjście filtru Kalmana
-  głowicy, kolejne próbki są skorelowane; podłoga niepewności 4 st,
+  głowicy, kolejne próbki są skorelowane; podłoga niepewności 40 st (błąd pola trwa kilkanaście s, a pomiar jest co 0,5 s; do 25.12.2026 było 4 st),
 - kompensacja opóźnienia: kurs przesuwany o `rate_z * wiek`, gdy głowica
   ma `TIME_SYNC`,
 - **skok kursu głowicy** > 20 st między kolejnymi ATTITUDE, którego nie
@@ -1094,7 +1106,7 @@ jest groźniejszy niż brak kursu, więc pomiar przechodzi kolejno:
 4. **zgodność z magnetometrem:** |psi_słońce - psi_głowica| <= 20 st, gdy
    głowica ma świeży kurs z magnetometrem.
 
-Przyjęty pomiar dostaje sigma 15 st (głowica ok. 4 st), więc waga
+Przyjęty pomiar dostaje sigma 15 st (głowica 40 st, ale 10 x częściej); do 25.12.2026 waga
 magnetometru w EKF jest kilkanaście razy większa - słońce dostraja, nie
 przełamuje. Bez magnetometru słońce jest jedynym kursem bezwzględnym:
 bramka 4 odpada, sigma 20 st. Wynik bramki na `tele/nav_sun` (pole `gate`).
@@ -1173,8 +1185,8 @@ limit mocy. Nie dotyka silników - werdykt egzekwuje wyłącznie `hub_drive`.
 
 | Straż (bit `guard_mask`) | Działanie | Domyślnie |
 |---|---|---|
-| CAM (1) | przeszkoda w korytarzu jazdy (pół-szerokość 250 mm) bliżej niż próg blokuje jazdę w przód; sektor "nie wiem" w stożku 30 st na wprost = zajęty; brak świeżej ramki (> 1 s) = zajęte | stop 350 mm |
-| SONAR (2) | dwa przednie blokują jazdę w przód, tylny w tył; brak echa NIE blokuje (dalmierz nie odróżnia "pusto" od "odpięty") | przód 350 mm, tył 300 mm |
+| CAM (1) | przeszkoda w korytarzu jazdy (pół-szerokość 290 mm) bliżej niż próg blokuje jazdę w przód; sektor "nie wiem" w stożku 30 st na wprost = zajęty; brak świeżej ramki (> 1 s) = zajęte; blokują dopiero 2 z 3 ostatnich ramek | stop 350 mm |
+| SONAR (2) | dwa przednie blokują jazdę w przód, tylny w tył; brak echa NIE blokuje (dalmierz nie odróżnia "pusto" od "odpięty"); liczy się drugie najbliższe echo z 5 pomiarów | przód 350 mm, tył 300 mm |
 | TILT (4) | przechył lub pochylenie ponad próg zatrzymuje wszystko (maszt podnosi środek ciężkości) | stop 20 st, zwolnienie 15 st |
 | VOLTAGE (8) | napięcie szyny poniżej progu przez 2 s zatrzymuje jazdę, zanim BMS odetnie resztę | stop 11,8 V, zwolnienie 12,2 V |
 | STALE (16) | ATTITUDE starsze niż 500 ms: autonomia stoi, ręczna jazda z limitem 30% | - |
@@ -1201,7 +1213,7 @@ wrócić.
 ```
 IDLE -> TURN <-> DRIVE -> FINAL -> DONE
                    |
-                   +--> FAILED (no_progress / timeout / cancelled / blocked)
+                   +--> FAILED (no_progress / timeout / cancelled / blocked / safety)
 ```
 
 - **TURN:** błąd kursu > 25 st - stoi i obraca się, aż spadnie poniżej 6 st (histereza),
@@ -1223,10 +1235,44 @@ skręca o 25 st mocniej (do 90). Punkt pośredni musi leżeć w obszarze roboczy
 inaczej druga strona; gdy żadna nie pasuje albo po `p_avoid_n` objazdach
 (domyślnie 4) koniec `failed / blocked`. Objazd nie omija strażnika: każdy
 odcinek jedzie tylko za jego zgodą, obrót w miejscu strażnik puszcza zawsze.
-Pilot nie pamięta przeszkód, każda próba patrzy na to, co widać teraz.
+Gdy objazd jest zablokowany od razu (robot przejechał mniej niż 200 mm),
+pilot próbuje drugiej strony, licząc kąt od kursu, przy którym stanął
+pierwszy raz. Poza tym nie pamięta przeszkód, każda próba patrzy na to, co
+widać teraz.
+
+**Szukanie luki** (`find_gap`): przy świeżym obrazie z kamery stałe kąty są
+tylko zapasem. Pilot ocenia kierunki co 5 st od -120 do 120 st i długości
+odcinka od 400 mm do `p_avoid_mm`. Odrzuca te, w których korytarz robota
+(pół-szerokość 290 mm, próg `g_front_mm` + 80 mm) zahacza o przeszkodę,
+sektor „nie wiem” leży do 30 st od kierunku, kurs był już w tym miejscu
+zablokowany albo punkt wypada poza obszar. Z reszty bierze najkrótszą drogę
+do celu, z karą za obrót, za przeszkodę na dalszej drodze i za zmianę strony.
+`p_avoid_n` liczy objazdy bez zbliżenia do celu o co najmniej 200 mm.
+Symulacja, 1000 losowych scen po 2-5 przeszkód (inne niż do strojenia): stałe
+kąty 66,7 % dojazdów, luka 91,6 %; z zakłóconym obrazem 66,2 % i 85,6 %; bez
+kontaktu z przeszkodą we wszystkich.
 Wymaga `guard_en 1`, bo to strażnik mówi, że coś stoi. `tele/pilot` ma pola
 `detour` (1 = jedzie objazdem) i `avoids`. Test hostowy `avoid` to symulacja
 z donicami, płotem i obszarem roboczym.
+
+**Pamięć przeszkód** (`mem_update`): do 64 punktów w układzie mapy, dopisywane
+co 0,3 s poza obrotem, liczone od 2 potwierdzeń, zdejmowane, gdy kamera widzi
+za nimi wolne z odległości do 70 cm, albo po 120 s. Pamiętane są tylko odczyty
+do 65 cm. Obraz kamery przeszkód jest odbity lustrzanie (`FLORA_CAM_MIRROR`,
+zmierzone 25.12.2026): do `cam-v0.1.4` sektory szły w złej kolejności i robot
+omijał na złą stronę. Dzięki niej luka szukana jest do 120° w bok, a po
+obrocie pilot nie wraca na przeszkodę, której już nie widzi. Symulacja, 1000
+scen z zakłóceniami i gubieniem przeszkód: ogród 84,1 % -> 94,4 % dojazdów,
+pokój 2,2 x 2,7 m 89,0 % -> 92,2 %, bez dotknięć. Kasowana przy nowym celu.
+
+**Planowanie drogi** (`plan_path`): po zatrzymaniu i po każdym punkcie
+pośrednim pilot szuka najkrótszej drogi do celu na siatce 49 x 49 co 100 mm
+wokół robota (8 kierunków). Odcinek odpada, gdy zatrzymałby go strażnik
+(korytarz 290 + 50 mm, próg `g_front_mm` + 40 mm) albo wychodzi z obszaru;
+nieznane miejsca liczą się jako wolne. Jedzie do najdalszego punktu, do którego
+można dojechać prosto, a wprost na cel dopiero, gdy droga jest wolna. Gdy planu
+nie ma, zostaje szukanie luki. Te same sceny: ogród 94,4 % -> 99,9 %, pokój
+92,2 % -> 95,2 %; układ z pokoju z 25.12.2026 (rząd przeszkód): 0-8 % -> 97-100 %.
 
 Obrót w miejscu zamiast łuku: droższy na trawie, ale daje przewidywalny tor
 (ważne przy przeszkodach i granicy obszaru) i prostą diagnostykę.
@@ -1234,6 +1280,13 @@ Obrót w miejscu zamiast łuku: droższy na trawie, ale daje przewidywalny tor
 **Komendy:** `cmd/goto "x y [th]"`, `cmd/goto stop`, `cmd/turn "th"`, `cmd/scan`.
 Ręczne `cmd/drive` przerywa zadanie pilota. Zadana prędkość ma termin ważności
 300 ms.
+
+**Poprawka z palika po dojeździe** (`flora_tagfix`, `p_fix`, domyślnie 1):
+robot obraca się przodem do palika z mapy (1,2-5 m od osi kół, najmniejszy
+obrót), stoi, aż filtr przyjmie 3 odczyty (najwyżej 15 s; 9 s, gdy palika nie
+widać), i jedzie do celu od nowa: w tolerancji kończy od razu, inaczej
+podjeżdża i ustawia zadany kurs. Zasłonięty palik zastępuje następny.
+`p_fix 2` ogląda dwa paliki, `0` wyłącza. Do końca poprawki pilot jest zajęty.
 
 **Skan palików** (`flora_scan`): znaczniki filtr bierze tylko na postoju,
 a kamera widzi ok. 57 st, więc robot obraca się w miejscu krokami
@@ -1315,7 +1368,7 @@ w układzie mapy. Ręczny `cmd/area` ma pierwszeństwo, bez niego obszar to
 prostokąt rozpięty na palikach z mapy (`cmd/tag`), jak w założeniach pracy
 (paliki w narożnikach). Bok krótszy niż 1 m albo brak palików = obszar
 nieokreślony, wtedy granica nie jest pilnowana (plansza w domu). Środek
-robota trzyma się `HUB_AREA_MARGIN_MM` (400 mm) od granicy: tam szukanie
+robota trzyma się `HUB_AREA_MARGIN_MM` (500 mm) od granicy: tam szukanie
 słońca kładzie punkty próbne i tylko tam pilot przyjmuje cel. Ręczna jazda
 nie jest ograniczana. Bieżący obszar i jego źródło (`area_src`: `manual`,
 `tags`, `none`) są w `config_seek` i `tele/pilot`.
@@ -1571,6 +1624,9 @@ Obraz `flora-caddy` buduje ją (razem z testami rdzenia) i serwuje pod
   jazda ręczna, podlewanie, ustawienia (też WiFi robota) i STOP na każdym ekranie.
   STOP zatrzymuje napęd i pompkę oraz wyłącza misję i trwające podlewanie, bo samo
   `cmd/drive stop` ich nie kończy (`core/stop.ts`).
+- **Zdjęcie pod mapą** (`core/backdrop.ts`): ortofotomapa z Geoportalu (WMS, bez
+  klucza) albo własne zdjęcie, dopasowane do co najmniej 2 palików. Leży tylko
+  w telefonie, robot o nim nie wie.
 - `ui/tools/fake-robot.ts` - symulator robota na osobnym brokerze
   (`ui/tools/mosquitto-sim.conf`, porty 18830/19001, prefiks `sim/`), żeby
   udawane dane nie trafiły do telemetrii.
@@ -1760,7 +1816,6 @@ klucz MDD10A.
 ### 17.2 Rzeczy tymczasowe do cofnięcia
 
 Moc WiFi w `hub/sdkconfig`,
-`FLORA_HEAD_TAG_SIZE_MM 300` przy docelowych palikach,
 `FLORA_HEAD_CAM_NET_DEFAULT 0`.
 
 ### 17.3 Znane ograniczenia
@@ -1785,7 +1840,6 @@ Moc WiFi w `hub/sdkconfig`,
   bilans dobowy Wh (panel 20 W vs zużycie),
 - strażnicy napędu 5-8: żyroskop vs odometria (luźny zębnik, buksowanie),
   nasycenie PID i prędkość vs model, I2t (przegrzanie), asymetria L/P,
-- skan palików celowany (obrót tylko w stronę palików, które powinny być widoczne),
 - punkt odniesienia do oceny EKF (taśma, punkty kontrolne, kamera z góry),
 - mapa trajektorii w panelu, dzienna dawka światła (DLI) z VEML7700,
 - samouczenie mapy znaczników (mini SLAM), kalibracja magnetometru 3D zdjętej
@@ -1807,7 +1861,7 @@ Moc WiFi w `hub/sdkconfig`,
 | pętla napędu / nawigacji / strażnika / pilota | 50 / 50 / 20 / 20 Hz |
 | fuzja głowicy / ATTITUDE / magnetometr | 60 / 20 / 10 Hz |
 | wykrywanie przeszkód | 4 Hz, 233 ms/klatkę, 16 sektorów x 12 pierścieni |
-| AprilTag | 0,3-0,5 kl/s, tag36h11, ogniskowa 297 px, zasięg ok. 11 m (300 mm) |
+| AprilTag | 0,3-0,5 kl/s, tag36h11, ogniskowa 320 px, zasięg ok. 12 m (300 mm) |
 | UART bryła-głowica / głowica-tagcam | 57600 (obecnie 115200) / 115200 |
 | ramka | maks. 72 B (6 nagłówek + 64 dane + 2 CRC) |
 | bateria / panel | LiFePO4 4S 12,8 V 12 Ah / 20 W |
@@ -1871,7 +1925,7 @@ Moc WiFi w `hub/sdkconfig`,
 | czujniki | `soil_dry`, `soil_wet`, `pump_ml_s`, `ina_shunt` |
 | przełączniki | `guard_en`, `pilot_en`, `water_en`, `mission_en`, `sleep_en`, `mdd_key_en` |
 | strażnik | `guard_mask`, `g_sonars` (suma: 1 = A, 2 = B, 4 = C), `g_front_mm`, `g_rear_mm`, `g_tilt_deg`, `g_v_stop` |
-| pilot | `p_vmax`, `p_wmax`, `p_tol_mm`, `p_scan_stop`, `p_scan_sigma`, `p_scan_step`, `p_scan_dwell`, `p_avoid_n`, `p_avoid_mm` |
+| pilot | `p_vmax`, `p_wmax`, `p_tol_mm`, `p_fix`, `p_scan_stop`, `p_scan_sigma`, `p_scan_step`, `p_scan_dwell`, `p_avoid_n`, `p_avoid_mm` |
 | podlewanie | `w_dry`, `w_wet`, `w_dose_ml`, `w_soak_s`, `w_day_ml` |
 | szukanie słońca | `s_len_mm`, `s_ratio`, `s_hold_s`, `s_dwell_s` |
 | energia | `e_v_save`, `e_v_surv`, `e_night_s`, `e_day_s` |

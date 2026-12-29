@@ -1,0 +1,7 @@
+nr,proba,oczekiwane,wynik,zgodne,szczegoly
+1,"bez TLS, port 1883",odmowa,odmowa,tak,"brak CONNACK: Error: Bad file descriptor"
+2,"bez TLS, port 8883",odmowa,odmowa,tak,"CONNACK 5"
+3,"TLS, bez loginu",odmowa,odmowa,tak,"CONNACK 5"
+4,"TLS, login panel, zle haslo",odmowa,odmowa,tak,"CONNACK 5"
+5,"TLS, nieistniejacy login",odmowa,odmowa,tak,"CONNACK 5"
+6,"TLS, poprawne dane (kontrola)",polaczono,polaczono,tak,"CONNACK 0"

@@ -149,10 +149,10 @@ zatwierdzone 14.12.2026 do wpisania w tabelę 3.5; mogą jeszcze drgnąć.
 
 | ID | Test | Ile | Miejsce | Dane / skrypt |
 |---|---|---|---|---|
-| F-01 | robot stoi w słońcu, 8 orientacji co 45°, po 2 min; azymut z krzyża vs NOAA | 1 seria | w pokoju przy oknie, w plamie słońca (okno na południe) albo balkon | `tele/nav_sun`, `sun_compass.py` |
+| F-01 | robot stoi w słońcu, 8 orientacji co 45°, po 1 min; azymut z krzyża vs NOAA, błąd <= 15° | 1 seria | w pokoju przy oknie, w plamie słońca (okno na południe) albo balkon | `tele/nav_sun`, `sun_compass.py` |
 | F-02 S | symulacja: losowy ogród, cień i start | **100 scenariuszy, >= 90 w słońcu** | komputer | `sim_mc` |
 | F-02 T | `goto` do celów w prostokącie trasy (rogi, środki boków, środek) | 20 | pokój | `tele/pilot`, `goto_stats.py` |
-| F-03 | symulacja doby pełnego zachmurzenia | 1 doba, **<= 5 przejazdów** | komputer | `sim_mc` |
+| F-03 | symulacja doby pełnego zachmurzenia | 1 doba, **<= 5 szukań** (jedno szukanie to kilka odcinków) | komputer | `sim_mc` |
 | F-04 | przejazd po trawie z obrotami w miejscu, film | **5 m**, 1x | trawnik (jedyny test poza domem) | film + `tele/drive` |
 
 F-01 w grudniu: słońce max ok. 17° nad horyzontem, okno ok. 10:30-13:30
@@ -172,7 +172,7 @@ tylko po podłodze) z uzasadnieniem w 7.3.
 | N-03 S | czułość na oznaczonych zdjęciach | zbiór z `tools/vision/data` | komputer | `vision_eval.py` |
 | N-03 T | karton na drodze `goto` wzdłuż dłuższego boku pokoju (ok. 1,5 m rozbiegu), z przodu i z tyłu | 10 | pokój | `tele/safety`, film |
 | N-04 | przechylenie robota ręcznie ponad 20° w trakcie jazdy | 3 | biurko / podłoga | `tele/safety` |
-| N-05 | odłączenie przewodu masztu w trakcie jazdy | 3 | podłoga | `tele/safety`, `tele/drive` |
+| N-05 | wyłączenie zasilania masztu w trakcie jazdy (`cmd/mast off`) | 3 | podłoga | `tele/safety`, `tele/drive` |
 | N-06 | zablokowanie koła ręką w trakcie jazdy | 3 | koła w powietrzu | `tele/drive` (stall) |
 
 ### Opieka nad rośliną (stanowisko na biurku: doniczka, zbiornik, menzurka)
@@ -250,11 +250,11 @@ W `tools/analysis/`. Bez pip poza matplotlib.
 | `pose_errors.py` | N-01 | do napisania po pierwszych danych |
 | `n01_run.py`, `f02_run.py`, `n02_run.py`, `n03_run.py`, `n456_run.py` | N-01, F-02 T, N-02 T, N-03 T, N-04-N-06: prowadzą przejazd, liczą wynik | są |
 | `broker_check.sh` | T-01 | jest (sprawdzony na lokalnym brokerze TLS: poprawny -> spełnione, z anonimowymi -> niespełnione) |
-| `completeness.py` | P-01, T-04 | do napisania |
+| `completeness.py` | P-01, T-04 | jest (sprawdzony na danych z 25 i 26.12) |
 | `energy_budget.py` | E-01 T (pobór i Wh/dobę; uzysk panelu osobno) | jest (sprawdzony na danych sztucznych) |
-| `sun_compass.py` | F-01 | do napisania |
+| `sun_compass.py` | F-01 | gotowy |
 | `vision_eval.py` | N-03 S | do napisania (potrzebne etykiety zdjęć) |
-| `sim_mc` (C) | F-02 S, F-03, N-02 S | do napisania, na symulatorach z testów hostowych |
+| `sim_mc.sh` (C) | F-02 S, F-03, N-02 S | jest |
 
 ---
 
@@ -276,7 +276,7 @@ W `tools/analysis/`. Bez pip poza matplotlib.
 ## 5. Otwarte sprawy
 
 - Wartości w miejsce `?` w tabeli 3.5 zatwierdzone 14.12.2026 (pogrubione
-  wyżej): F-02 90/100, F-03 <= 5 przejazdów, N-02 100 scenariuszy,
+  wyżej): F-02 90/100, F-03 <= 5 szukań, N-02 100 scenariuszy,
   F-04 5 m, P-01 i NF-01 72 h. Wpisać do pracy.
 - Ogniskowa kamery: praca mówi, że doprecyzowana pomiarem - zrobić w G11.
 - Rozstaw kół do 4.1.2 z kalibracji G7.

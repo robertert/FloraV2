@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from f02_run import ask_xy
 from n01_run import Robot, append, arrival, goto, parser, prepare, session
 
-AREA = (-400, -400, 1400, 1900)     # srodek osi wolno: x 0..1000, y 0..1500
+AREA = (-500, -500, 1500, 2000)     # srodek osi wolno: x 0..1000, y 0..1500
 REFUSE = [(1100, 500), (500, -100), (500, 1600), (-100, 750), (1700, 750), (500, 2200)]
 DRIVE = [(900, 100), (900, 1400), (200, 1400), (100, 100)]
 # Obrys wzgledem srodka osi: rogi korpusu, kola, kamera na maszcie.

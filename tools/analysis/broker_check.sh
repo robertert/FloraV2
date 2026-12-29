@@ -82,8 +82,9 @@ try() {
 
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 echo "T-01: broker $HOST, $NOW"
-try 1 "bez TLS, port $PP"                odmowa    -h "$HOST" -p "$PP" -u "$USER_OK" -P "$FAKE"
-try 2 "bez TLS, port $PT"                odmowa    -h "$HOST" -p "$PT" -u "$USER_OK" -P "$FAKE"
+# --no-tls: na porcie 8883 mosquitto_sub od 2.1 sam wlacza TLS.
+try 1 "bez TLS, port $PP"                odmowa    --no-tls -h "$HOST" -p "$PP" -u "$USER_OK" -P "$FAKE"
+try 2 "bez TLS, port $PT"                odmowa    --no-tls -h "$HOST" -p "$PT" -u "$USER_OK" -P "$FAKE"
 try 3 "TLS, bez loginu"                  odmowa    -h "$HOST" -p "$PT" --cafile "$CAFILE"
 try 4 "TLS, login $USER_OK, zle haslo"   odmowa    -h "$HOST" -p "$PT" --cafile "$CAFILE" -u "$USER_OK" -P "$FAKE"
 try 5 "TLS, nieistniejacy login"         odmowa    -h "$HOST" -p "$PT" --cafile "$CAFILE" -u "nie-ma-$$" -P "$FAKE"

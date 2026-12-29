@@ -349,3 +349,120 @@ Objazdy wylaczone (`p_avoid_n 0`), progi: przod 350, tyl 300 mm. Odleglosc z tas
 - Tyl jest slabszy: dalmierz C zlapal karton pozno (proba 8: 497, potem 219 mm; proba 10,
   karton skosem: 639, potem 265 mm), wczesniej pokazywal ok. 0,5-0,7 m niezaleznie
   od drogi. Dotyczy tylko jazdy recznej, `goto` nie cofa.
+
+### N-04, N-05, N-06, zabezpieczenia, `hub-v0.34.0` (26.12.2026, `testy/2026-12-26-n456/`)
+
+N-04 i N-06 na podstawce, kola w powietrzu, jazda w tyl. N-05 na podlodze, `goto`.
+
+- **N-04, przechyl: 3 z 3.** Prog 20 st, najwiekszy kat 24, 29 i 23 st, w logu za kazdym razem
+  `straznik zatrzymal naped`. Proba 3 ma w `n456.csv` "KOLA NIE STANELY", bo robot po ok. 1 s
+  wrocil ponizej 15 st, wiec straznik zgodnie z zalozeniem puscil naped, a po drugim
+  przechyleniu znow go zatrzymal (13:00:52 i 13:00:56 UTC). Powtorzona 13:26 UTC na
+  `head-v0.13.0`: 23 st, kola stoja, i to ona liczy sie do wyniku. Skrypt poprawiony: taka probe uznaje teraz za niewazna.
+- **N-05, utrata glowicy: 3 z 3.** Zasilanie masztu wylaczane recznie, NIE wyciagany przewod.
+  Straznik zglasza brak danych (16) po ok. 0,6 s od wylaczenia, kola stoja w ciagu ok. 0,6 s
+  od zgloszenia (telemetria ok. 3 Hz). Pilot konczy z powodem `safety`.
+- **N-06, zablokowane kolo: 3 z 3.** Raz enkoder (lewe, moc 80%, 400 ms), dwa razy prad
+  (3,38 i 3,22 A ponad progiem 3 A przez 300 ms). Oba silniki odciete, blokada zatrzasnieta.
+- Bryla startowala z `power_on` po kazdym N-05 (13:04:42, 13:07:04, 13:08:56, 13:10:44 UTC),
+  przyczyna do ustalenia.
+- Osie w `head/attitude` byly obrocone o 90 st: plytka IMU ma X w prawo, Y do przodu (przechyl do
+  przodu dawal roll -26 st, na lewy bok pitch -29 st). Straznika to nie zmienia (bierze wiekszy
+  z katow), pozycji tez nie (staly obrot wchodzi w `b`), ale kompas sloneczny bylby stale
+  niezgodny z magnetometrem. Poprawione na wyjsciu glowicy, po wgraniu konieczny `pose_reset`.
+
+### T-01, T-02, T-03, T-05, T-07, lacznosc (26-27.12.2026, `testy/2026-12-26-iot/`)
+
+- **T-01: spelnione**, 5 z 5 odmow, polaczenie kontrolne przyjete (`t01.md`). Proba 2 (bez TLS,
+  port 8883) w tym pliku faktycznie szla z TLS, bo `mosquitto_sub` 2.1 sam go wlacza na 8883
+  (stad CONNACK 5). Sprawdzone osobno 27.12: na jawny CONNECT broker zrywa polaczenie bez
+  odpowiedzi, a port 1883 jest niedostepny. Skrypt poprawiony (`--no-tls`).
+- **T-02, T-03, T-05, T-07:** demonstracje, sprawdzone recznie przez autora, bez zrzutow.
+  W logu z 24-27.12 komendy zdalne maja potwierdzenie `ESP_OK` (m.in. `mast`, `cams`, `goto`, `ota`).
+
+### T-04, brak lacznosci (27.12.2026, `testy/2026-12-27-t04/`)
+
+- **Brak WiFi: zaliczone, dwa razy.** 11:30-14:08 UTC (2 h 38 min) i 21:36-21:40 (4,7 min), kazdy
+  z 7 pomiarow co minute, 0 brakow. Po pierwszej przerwie robot stracil tez zasilanie, a 1117
+  rekordow przetrwalo we flashu do wlaczenia o 21:35 i doszlo do bazy (`dropped` 0, `no_time` 0).
+- **Restart brokera (ok. 3 min): NIE zaliczone.** Robot polaczyl sie sam, zapisal i wyslal 27
+  rekordow, ale w bazie brakuje ok. 2 min. Telegraf nie mial trwalej sesji, a robot polaczyl sie
+  przed nim. Poprawka: `persistent_session` w `telegraf.conf` i `max_queued_messages` w brokerze;
+  odtworzone lokalnie na Telegrafie 1.32.2: przed 0 z 10, po 10 z 10.
+- `completeness.py` bral kazde polaczenie za start (`tele/boot` idzie po kazdym polaczeniu)
+  i ukrywal te luke, poprawione (liczy sie zmiana numeru startu).
+- **Powtorka na `server-v0.18.0` (22:01:57-22:05:12 UTC): nadal braki.** Z 28 zaleglych rekordow
+  do bazy doszlo 20, reszta utknela w brokerze (`max_inflight_messages` domyslnie 20).
+  Odtworzone lokalnie co do sztuki: 20 z 28, a z limitem 5000: 28 z 28, 1200 z 1200 i 56 z 56
+  po dwoch restartach pod rzad.
+- **`server-v0.19.0` (22:22:20-22:25:25 UTC): zaleglosci bez strat**, dotarlo tez 8 rekordow, ktore
+  utknely wczesniej. Po ok. 25 s Telegraf przestal jednak zapisywac cokolwiek, az do nastepnego
+  wdrozenia (tak samo po obu wczesniejszych restartach). Robot dzialal i po wylaczeniu zasilania
+  wrocil sam o 22:32:13 (log brokera), ale jego dane przepadly, bo mial polaczenie i nie buforowal.
+- Przyczyna: Telegraf 1.32 po nieudanej probie polaczenia przyjmuje 1000 wiadomosci
+  (`max_undelivered_messages`) i staje. Odtworzone lokalnie: rowno 1000 z ok. 3000, tak samo 1.36.
+  Poprawka: Telegraf 1.41.0 i `max_reconnect_interval = "5s"`. Proba calego lancucha w Dockerze
+  (stop brokera na 30 s): 1200 z 1200 zaleglosci i 2460 z 2500 na zywo.
+- **T-04 ZALICZONE na `server-v0.20.0`.** Restart brokera (przerwa od 22:52:48 UTC) i w jej trakcie
+  wylaczenie zasilania (ok. 22:56:20-22:57:50): 33 zalegle rekordy przetrwaly zanik zasilania i doszly
+  po starcie, 0 brakow w power, soil, water, pose, weather i sun. Zapis na zywo trwa dalej.
+- Temperatura baterii nie wrocila po starcie: `brak DS18B20 na GPIO41` (usterka czujnika lub
+  przewodu, nie lacznosci). Do naprawy przed P-01.
+
+### T-06 - wadliwa aktualizacja, 28.12.2026: ZALICZONE, 3 z 3
+
+Z `hub-v0.34.0`, celowo zepsute wersje spoza `main`; po kazdej probie bryla sama wrocila do 0.34.0
+(`rolled_back` w `tele/boot`). Czas od restartu do nowej wersji do ponownego polaczenia z brokerem:
+
+| Proba | Wersja | Wada | Powrot |
+|---|---|---|---|
+| 1 | `hub-v0.33.1` | awaria 5 s po starcie | 22 s |
+| 2 | `hub-v0.33.1` | awaria 5 s po starcie | 23 s |
+| 3 | `hub-v0.33.2` | brak polaczenia z siecia | 5 min 14 s (limit 300 s) |
+
+Przy okazji: `tele/ota` w stanie `starting` podawal znieksztalcona wersje (odczyt zwolnionej pamieci),
+poprawione w `flora_ota.c`. DS18B20 dziala z przerwami, co wskazuje na luzny styk.
+
+### NF-03, NF-05, NF-06 - masa, serwis, reset, 28.12.2026
+
+- **NF-03 ZALICZONE:** masa z pustym zbiornikiem i pusta doniczka 11,4 kg (limit 15 kg).
+- **NF-05 ZALICZONE:** zbiornik i maszt zdejmuja sie bez specjalnych narzedzi (sprawdzone recznie).
+- **NF-06, reset: do wyjasnienia.** Zgloszone recznie jako ok (jazda i pompowanie, po 3 razy), ale
+  licznik startow bryly tego nie pokazuje: 209 o 23:29 UTC 27.12, 210 (`power_on`) o 08:42 UTC 28.12,
+  czyli miedzy nimi jeden start zamiast co najmniej szesciu.
+- **NF-06, predkosc:** kod przycina zadana do 150 mm/s (`hub_drive.c`, `set_speed`); odrzuca wieksza
+  tylko `cmd/pid_step`. Zmierzone maksimum przy zadanej 150: 163,5 mm/s (24.12, 14:14 UTC, stare
+  nastawy PID). W przejazdach testowych 25-26.12 najwyzej 113,5 mm/s (srednia kol).
+
+### F-01 - kierunek slonca, 28.12.2026: proba przy chmurach, NIE do zaliczenia
+
+`sun_compass.py`, seria 1 (10:01-10:10 CET), robot przy oknie, slonce za cienkimi chmurami,
+2,6-3,0 klx (prog robota 15 klx). Azymut sciany jeszcze nieznany, wiec to tylko rozrzut miedzy
+ustawieniami: najwiekszy 21,1 st, sredni 10,9 st. Obrot robota i pomiar dzialaja; zyroskop po
+pelnym obrocie +3,2 st. Blad powtarza sie co 90 st (ciagnie wynik ku przekatnym krzyza).
+Do powtorzenia w bezposrednim sloncu.
+
+### F-02 S, F-03, N-02 S - symulacje, 28.12.2026: ZALICZONE po poprawkach
+
+`sh tools/analysis/sim_mc.sh [ziarno]`: prawdziwy kod misji, szukania i pilota, symulowane slonce,
+cienie, chmury, przeszkody i blad pozycji 40 mm / 2 st. Zalozenia losowania w naglowku `sim_mc.c`,
+ustalone przed pierwszym uruchomieniem. Ziarna 1-5, po 100 scenariuszy.
+
+| Test | Przed poprawkami | Po poprawkach | Wymagane |
+|---|---|---|---|
+| F-02 S, srodek robota w sloncu | 85, 84, 90, 85, 84 (428/500) | 94, 94, 93, 95, 89 (**465/500 = 93%**) | >= 90 na 100 |
+| F-03, szukan w dobie zachmurzenia | do 10 | **najwyzej 5** (czerwiec), 4 (wrzesien), 3 (grudzien) | <= 5 |
+| N-02 S, przyjete cele spoza strefy | 0 | **0** z 1500 | 0 |
+| N-02 S, obrys za granica obszaru | 3-9 na 100, do 57 mm | **0** z 500, zapas min. 58 mm | 0 |
+
+"Przed" dla F-03: ziarna 1-3. Jedno szukanie to do 6 odcinkow, w dobie do 30 odcinkow i ok. 34 m.
+Poprawki: dojazd 400 mm po znalezieniu slonca (kopula jest 355 mm przed osia), przerwa zerowana
+tylko przy swietle bezposrednim, margines obszaru 400 -> 500 mm. Na robocie jeszcze nie sprawdzone;
+N-02 T byl robiony przy 400 mm.
+Nieudane F-02 to glownie start w rogu albo cien na wszystkich punktach w zasiegu 1,5 m.
+
+### Krzyz sloneczny: poprawka kierunku w glowicy, 29.12.2026 (do wgrania, F-01 do powtorzenia)
+
+Czujniki sciagaja wynik do przekatnych, wiec `head_sun_uncross` w `head_math.h` odwraca t + 12 sin(4t).
+Na danych z 28.12: najwiekszy blad 21,1 -> 12,7 st. To te same dane, na ktorych dobrano poprawke, przy
+ok. 3 klx i bez azymutu sciany, wiec to nie jest wynik F-01. W pelnym sloncu niesprawdzone.

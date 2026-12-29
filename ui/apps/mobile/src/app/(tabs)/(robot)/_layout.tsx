@@ -6,6 +6,7 @@ export default function RobotStack() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: useTheme().bg } }}>
       {/* Przesuwanie mapy w prawo nie moze cofac ekranu. */}
       <Stack.Screen name="mapa" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="tlo" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }

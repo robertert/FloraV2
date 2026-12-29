@@ -80,7 +80,8 @@ c.on("connect", () => {
   pub("config_tags/2", { x_mm: 3000, y_mm: -1500 }, true);
   pub("config_tags/3", { x_mm: -500, y_mm: 0 }, true);
   pub("config_seek", { area: AREA, area_src: "manual" }, true);
-  pub("config_nav", { cam_x_mm: 100, cam_y_mm: 0, cam_yaw_deg: -1.6, cam_h_mm: 830, tag_h_mm: 400 }, true);
+  pub("config_nav", { cam_x_mm: 100, cam_y_mm: 0, cam_yaw_deg: -1.6, cam_h_mm: 830, tag_h_mm: 400,
+    site_lat: 52.213, site_lon: 21.0 /* park w Warszawie */ }, true);
   pub("config_auto", auto, true);
   pub("config_guard", { guard_mask: 31, g_front_mm: 350, g_rear_mm: 300, g_tilt_deg: 20, g_v_stop: 11.8 }, true);
   pub("config_pilot", { p_vmax: 120, p_wmax: 25, p_tol_mm: 60, p_scan_stop: 0, p_scan_sigma: 0, p_scan_step: 50,
@@ -120,10 +121,15 @@ c.on("message", (topic, buf) => {
   else if (cmd === "goto" && arg === "stop") goto = null;
   else if (cmd === "goto") {
     const [x, y] = arg.split(/\s+/).map(Number);
-    const m = 400;   /* HUB_AREA_MARGIN_MM */
+    const m = 500;   /* HUB_AREA_MARGIN_MM */
     if (!Number.isFinite(x) || !Number.isFinite(y)) res = "ESP_ERR_INVALID_ARG";
     else if (!auto.pilot_en || x! < AREA[0]! + m || y! < AREA[1]! + m || x! > AREA[2]! - m || y! > AREA[3]! - m) res = "ESP_ERR_NOT_ALLOWED";
     else { goto = { x: x!, y: y! }; pilotEnd = "idle"; }
+  } else if (cmd === "tag") {
+    const [id, x, y] = arg.split(" ");
+    if (x === "-") pub("config_tags/" + id, "", true);
+    else if (Number.isFinite(Number(x)) && Number.isFinite(Number(y))) pub("config_tags/" + id, { x_mm: Number(x), y_mm: Number(y) }, true);
+    else res = "ESP_ERR_INVALID_ARG";
   } else if (cmd === "mast") mastOn = arg === "on";
   else if (cmd === "pose_reset") pose = { x: 0, y: 0, th: 0 };
   else if (cmd.startsWith("config/") && cmd.slice(7) in auto) {
@@ -199,7 +205,7 @@ setInterval(() => {
         i < 2 ? 0 : Math.abs(i - 8 - 4 * Math.sin(t / 6)) < 2 ? Math.round(40 + 30 * Math.cos(t / 4)) : 254);
       pub("head/obstacles", { fov_deg: 62.2, valid: true, cm });
       const brg = ((Math.atan2(1500 - pose.y, 3000 - pose.x) * 180 / Math.PI) - pose.th + 540) % 360 - 180;
-      pub("head/tags", { tags: Math.abs(brg) < 30 ? [{ id: 1, mm: r1(Math.hypot(3000 - pose.x, 1500 - pose.y), 0), brg_deg: r1(-brg, 2), q: 2 }] : [] });
+      pub("head/tags", { tags: Math.abs(brg) < 30 ? [{ id: 1, mm: r1(Math.hypot(3000 - pose.x, 1500 - pose.y), 0), brg_deg: r1(-brg, 2), q: 2 }, { id: 4, mm: 1800, brg_deg: r1(12 + noise(0.5), 2), q: 2 }] : [{ id: 4, mm: 1800, brg_deg: 12, q: 2 }] });
     }
   }
 

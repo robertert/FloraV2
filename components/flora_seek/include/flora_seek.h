@@ -24,13 +24,17 @@
  * jest krotszy niz powrot do srodka.
  *
  * W kazdym punkcie robot stoi settle_s i usrednia jasnosc. Jesli jest
- * swiatlo bezposrednie i jasnosc wzrosla gain_ratio razy - zostaje od
- * razu. Po ostatnim punkcie jedzie do najlepszego z odwiedzonych (takze
+ * swiatlo bezposrednie i jasnosc wzrosla gain_ratio razy - podjezdza jeszcze
+ * advance_mm w tym samym kierunku i zostaje. Swiatlo mierzy kopula na
+ * maszcie, ok. 355 mm PRZED osia kol: bez tego kopula stala juz w sloncu,
+ * a doniczka czasem jeszcze w cieniu (sim_mc: 84-90 udanych prob na 100). Po ostatnim punkcie jedzie do najlepszego z odwiedzonych (takze
  * z powrotem na start, gdy nic lepszego nie bylo).
  *
  * POCHMURNY DZIEN wyglada jak cien wszedzie: szukanie nic nie da. Dlatego
  * po szukaniu bez zysku przerwa rosnie (backoff_s, podwajana do
- * backoff_max_s) i wraca do zera dopiero po udanym szukaniu.
+ * backoff_max_s) i wraca do zera dopiero po znalezieniu swiatla
+ * BEZPOSREDNIEGO. Samo "jasniej" przy malym kontrascie to zwykle chmura,
+ * ktora sie przerzedzila - taki wynik przerwy nie zeruje.
  *
  * OGRANICZENIE: stan zyje w RAM. Po glebokim snie liczniki (postoj, cien,
  * przerwa) startuja od nowa - pierwsze szukanie najwczesniej po
@@ -81,6 +85,7 @@ typedef struct {
     float margin_mm;                /**< tyle od granicy trzyma sie srodek robota */
 
     float   probe_len_mm;
+    float   advance_mm;      /**< dojazd po znalezieniu slonca; 0 = bez dojazdu */
     float   min_len_mm;      /**< krotszy odcinek (po przycieciu do obszaru) pomijany */
     float   step_deg;
     uint8_t max_probes;
@@ -102,8 +107,9 @@ typedef struct {
 #define FLORA_SEEK_DEFAULT_CFG()      \
     {                                 \
         .area_valid    = false,       \
-        .margin_mm     = 400.0f,      \
+        .margin_mm     = 500.0f,      \
         .probe_len_mm  = 1500.0f,     \
+        .advance_mm    = 400.0f,      \
         .min_len_mm    = 500.0f,      \
         .step_deg      = 45.0f,       \
         .max_probes    = 5,           \
@@ -176,6 +182,9 @@ typedef struct {
     float    tx, ty;         /**< cel biezacego przejazdu */
     float    bx, by, blux;   /**< najlepszy punkt i jego jasnosc */
     bool     best_is_here;
+    bool     bdirect;        /**< w najlepszym punkcie bylo swiatlo bezposrednie */
+    bool     advancing;      /**< slonce znalezione, trwa dojazd advance_mm */
+    float    px, py;         /**< skad ruszyl biezacy przejazd */
     uint32_t meas_since_s;
     float    meas_sum, meas_con;
     uint32_t meas_n;

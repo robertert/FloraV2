@@ -7,7 +7,7 @@ import type { Pt } from "./map";
 import type { TopicData } from "./topics";
 
 /** hub_autocfg.h HUB_AREA_MARGIN_MM: srodek robota trzyma sie tyle od granicy. */
-export const AREA_MARGIN_MM = 400;
+export const AREA_MARGIN_MM = 500;
 
 export type Area = [number, number, number, number];
 

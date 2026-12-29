@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DRIVE_MOVE_MS, DRIVE_REPEAT_MS, DriveControl, arrowWheels, driveText, guardAllows, stickWheels, MapModel, activityTile, alerts, applyMessage, compassPoint,
+  applyAlign, backdropAlign, markOrder, orthoUrl, scaleRatio, DRIVE_MOVE_MS, DRIVE_REPEAT_MS, DriveControl, arrowWheels, driveText, guardAllows, stickWheels, MapModel, activityTile, alerts, applyMessage, compassPoint,
   createRobotStore, distText, fitView, ingest, initialState, isFresh, isSilent, obstacleTile,
   bleJoin, bleLogin, bleScan, labelProblem, parseLabel, gestureView, changeWifi, robotBase, robotName, headWifi, scanWifi, wifiProblem, gotoProblem, sectorKind, soilTile, command, failText, stopAll, stopPlan, toMap, toScreen, waterTile, zoomAt, LOG_MAX,
 } from "../src";
@@ -258,6 +258,39 @@ describe("joystick i dwie strzalki", () => {
   });
 });
 
+describe("zdjecie pod mapa", () => {
+  const tags = { "1": { x: 0, y: 0 }, "2": { x: 0, y: 4000 }, "3": { x: 1000, y: 1000 } };
+  it("dwa punkty: obrot, przesuniecie i skala", () => {
+    /* zdjecie obrocone o 90 st., dwa razy mniejsze, przesuniete */
+    const marks = { "1": { x: 500, y: 100 }, "2": { x: 2500, y: 100 } };
+    const a = backdropAlign({ kind: "photo", marks }, tags)!;
+    expect(applyAlign(a, marks["2"]).x).toBeCloseTo(0);
+    expect(applyAlign(a, marks["2"]).y).toBeCloseTo(4000);
+    const q = applyAlign(a, { x: 500, y: -900 });   /* w prawo na zdjeciu = w gore mapy */
+    expect([Math.round(q.x), Math.round(q.y)]).toEqual([2000, 0]);
+    expect(scaleRatio(marks, tags)).toBeCloseTo(2);
+  });
+  it("ortofoto trzyma skale 1, blad dzieli po rowno", () => {
+    const a = backdropAlign({ kind: "ortho", marks: { "1": { x: 0, y: 0 }, "2": { x: 0, y: 5000 } } }, tags)!;
+    expect(Math.hypot(a.c, a.s)).toBeCloseTo(1);
+    expect(applyAlign(a, { x: 0, y: 0 }).y).toBeCloseTo(-500);
+  });
+  it("za malo palikow albo palik skasowany = brak tla", () => {
+    expect(backdropAlign({ kind: "ortho", marks: { "1": { x: 0, y: 0 }, "9": { x: 0, y: 5000 } } }, tags)).toBeNull();
+    expect(backdropAlign({ kind: "photo", marks: { "1": { x: 5, y: 5 }, "2": { x: 5, y: 5 } } }, tags)).toBeNull();
+    expect(markOrder(tags)).toEqual(["1", "2", "3"]);
+    expect(markOrder({ ...tags, "2": { x: 0, y: 10 }, "7": { x: 9000, y: 0 } }).slice(0, 2)).toEqual(["2", "7"]);
+  });
+  it("Geoportal: polnoc u gory, wschod z prawej, metry w terenie", () => {
+    const u = new URL(orthoUrl({ lat: 52.213, lon: 21 }, [0, 0, 100_000, 50_000], 1000));
+    const [w, s, e, n] = u.searchParams.get("BBOX")!.split(",").map(Number) as [number, number, number, number];
+    expect(e).toBeCloseTo(2337709.306, 0);          /* y0 = 0: krawedz na poludniku kotwicy */
+    expect((n - s) * Math.cos(52.213 * Math.PI / 180)).toBeCloseTo(100, 1);
+    expect((e - w) * 2).toBeCloseTo(n - s, 1);
+    expect([u.searchParams.get("WIDTH"), u.searchParams.get("HEIGHT")]).toEqual(["500", "1000"]);
+  });
+});
+
 describe("serie", () => {
   it("zbiera tylko liczby, z limitem dlugosci", async () => {
     const { SeriesStore, SERIES_LEN } = await import("../src");
@@ -360,8 +393,8 @@ describe("mapa w telefonie", () => {
       "tele/pose": { x_mm: 0, y_mm: 0 }, "config_auto": { pilot_en: 1 }, "config_drive": { drive_mode: "pid" },
       "tele/drive": { stall: "none" }, "config_seek": { area: [-1000, -1000, 3000, 1000] },
     } as never as Parameters<typeof gotoProblem>[0];
-    expect(gotoProblem(ok, { x: 2600, y: 600 })).toBeNull();
-    expect(gotoProblem(ok, { x: 2601, y: 0 })).toContain("granicy");          // margines 400 mm
+    expect(gotoProblem(ok, { x: 2500, y: 500 })).toBeNull();
+    expect(gotoProblem(ok, { x: 2501, y: 0 })).toContain("granicy");          // margines 500 mm
     expect(gotoProblem({ ...ok, "config_seek": { area: null } }, { x: 9000, y: 0 })).toBeNull();
     expect(gotoProblem({ ...ok, "config_seek": { area: [0, 0, 700, 700] } }, { x: 350, y: 350 })).toContain("granicy");
     expect(gotoProblem({ ...ok, "config_auto": { pilot_en: 0 } }, { x: 0, y: 0 })).toContain("Ustawieniach");

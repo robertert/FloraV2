@@ -145,9 +145,10 @@ typedef enum {
     HUB_AREA_MANUAL,   /**< cmd/area */
 } hub_area_src_t;
 
-/** Srodek robota od granicy obszaru [mm]: pol dlugosci korpusu (ok. 330)
- *  z zapasem na blad pozycji i paliki w naroznikach. */
-#define HUB_AREA_MARGIN_MM 400.0f
+/** Srodek robota od granicy obszaru [mm]: od osi do naroznika korpusu ok. 390,
+ *  reszta to zapas na blad pozycji. Przy 400 obrys wyjezdzal w symulacji do
+ *  57 mm (sim_mc, blad 40 mm). To samo w ui/packages/core/src/goto.ts. */
+#define HUB_AREA_MARGIN_MM 500.0f
 
 /** Czyta NVS. Wolac raz, zaraz po flora_store_init(). */
 void hub_autocfg_load(void);

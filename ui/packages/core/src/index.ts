@@ -5,6 +5,7 @@ export * from "./store";
 export * from "./map";
 export * from "./overview";
 export * from "./alerts";
+export * from "./backdrop";
 export * from "./drive";
 export * from "./connection";
 export * from "./command";

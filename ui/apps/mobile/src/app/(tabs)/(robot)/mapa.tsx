@@ -1,18 +1,20 @@
 /** Mapa: gdzie jest robot i "jedź tu". Pelne narzedzia (warianty EKF, skan) sa w panelu WWW. */
 import {
-  GOTO_CODES, PILOT_FAIL_PL, agoText, distText, fitView, gestureView, gotoProblem, gridStep, label, pilotMoving, toMap, toScreen,
+  GOTO_CODES, PILOT_FAIL_PL, agoText, backdropAlign, distText, fitView, gestureView, gotoProblem, gridStep, label, pilotMoving, toMap, toScreen,
   type Pt, type View as MapView,
 } from "@flora/core";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, View, type GestureResponderEvent } from "react-native";
+import { ActionSheetIOS, PanResponder, Pressable, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from "react-native-svg";
+import { PlaneImage, backdropUri, useBackdrop } from "../../../backdrop";
 import { flora, isOnline, useSnapshot } from "../../../flora";
 import { Icon, type IconName } from "../../../icons";
 import { useTheme } from "../../../theme";
 import { Btn, Txt, comma, useBottom, useCommand } from "../../../ui";
+import { Credit } from "./tlo";
 
 /** Ruch palca, ponizej ktorego dotkniecie jest wyborem celu, a nie przesuwaniem. */
 const TAP_PX = 8;
@@ -69,6 +71,20 @@ export default function Mapa() {
   let v = view;
   if (!v && w > 0 && known) { v = fitted(); setView(v); }   /* pierwszy widok, gdy jest co pokazac */
   if (v && follow && pose) v = { ...v, cx: pose.x_mm + inset / 2 / v.ppm, cy: pose.y_mm };
+
+  const { backdrop, hide, remove } = useBackdrop();
+  const align = backdrop && !backdrop.hidden ? backdropAlign(backdrop, m.tags) : null;
+  const layers = () => {
+    if (!backdrop) { router.push("/tlo"); return; }
+    ActionSheetIOS.showActionSheetWithOptions({
+      title: "Zdjęcie pod mapą", options: [backdrop.hidden ? "Pokaż" : "Ukryj", "Zmień albo popraw", "Usuń", "Anuluj"],
+      destructiveButtonIndex: 2, cancelButtonIndex: 3,
+    }, (i) => {
+      if (i === 0) void hide(!backdrop.hidden);
+      else if (i === 1) router.push("/tlo");
+      else if (i === 2) void remove();
+    });
+  };
 
   /* PanResponder powstaje raz, wiec biezace wartosci bierze z refa. */
   const cur = useRef({ v, w, h });
@@ -140,15 +156,19 @@ export default function Mapa() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.map }}>
-      <View style={{ flex: 1 }} accessible accessibilityLabel="Mapa ogrodu" {...pan.panHandlers}
+      <View style={{ flex: 1, overflow: "hidden" }} accessible accessibilityLabel="Mapa ogrodu" {...pan.panHandlers}
             onLayout={(e) => { const l = e.nativeEvent.layout; setSize({ w: l.width, h: l.height }); }}>
-        {v ? <Drawing v={v} w={w} h={h} trail={trail} goal={goal} bad={!!problem && !moving} live={online} /> : (
+        {v && backdrop && align ? <PlaneImage uri={backdropUri(backdrop)} rect={backdrop.rect} align={align} v={v} w={w} h={h} /> : null}
+        {v ? <Drawing photo={!!align} v={v} w={w} h={h} trail={trail} goal={goal} bad={!!problem && !moving} live={online} /> : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Txt color={c.muted}>Czekam na pozycję robota</Txt></View>)}
+        {align && backdrop?.kind === "ortho" ? <View style={{ position: "absolute", right: 12, bottom: 8 }}><Credit /></View> : null}
       </View>
 
       <View pointerEvents="box-none" style={{ position: "absolute", top: top + 6, left: 16, right: 16, flexDirection: "row", gap: 10, alignItems: "center" }}>
         <Round icon="back" name="Wróć" onPress={() => router.back()} />
         <View style={{ flex: 1 }} pointerEvents="none"><Txt size={22} weight="700">Mapa</Txt></View>
+        <Round icon="stake" name="Paliki" onPress={() => router.push("/paliki")} />
+        <Round icon="layers" name="Zdjęcie pod mapą" on={!!align} onPress={layers} />
         <Round icon="locate" name="Za robotem" on={follow} onPress={() => { if (follow && v) setView(v); setFollow(!follow); }} />
         <Round icon="fit" name="Pokaż wszystko" onPress={() => { if (w > 0) { setFollow(false); setView(fitted()); } }} />
       </View>
@@ -170,10 +190,13 @@ export default function Mapa() {
   );
 }
 
-function Drawing({ v, w, h, trail, goal, bad, live }: {
-  v: MapView; w: number; h: number; trail: string; goal: Pt | null; bad: boolean; live: boolean;
+function Drawing({ photo, v, w, h, trail, goal, bad, live }: {
+  photo: boolean;  v: MapView; w: number; h: number; trail: string; goal: Pt | null; bad: boolean; live: boolean;
 }) {
-  const c = useTheme();
+  const theme = useTheme();
+  /* Na zdjeciu napisy i paliki sa ciemne z biala obwodka w obu motywach. */
+  const c = photo ? { ...theme, ink: "#14201A", card: "#FFFFFF", blue: "#2F8CFF", orange: "#FF7A1A" } : theme;
+  const halo = photo ? "#FFFFFF" : "none";
   const m = flora.map;
   const S = (x: number, y: number) => toScreen(v, w, h, x, y);
   const pose = m.pose["tele/pose"];
@@ -192,18 +215,19 @@ function Drawing({ v, w, h, trail, goal, bad, live }: {
 
   return (
     <Svg width={w} height={h}>
-      <Path d={grid} stroke={c.mapLine} strokeWidth={1} />
-      {area ? <Rect x={area[0]} y={area[1]} width={area[2] - area[0]} height={area[3] - area[1]} rx={4} fill={c.mapArea} fillOpacity={0.7}
-                    stroke={c.green} strokeWidth={2} strokeDasharray="8 6" /> : null}
+      {photo ? null : <Path d={grid} stroke={c.mapLine} strokeWidth={1} />}
+      {area ? <Rect x={area[0]} y={area[1]} width={area[2] - area[0]} height={area[3] - area[1]} rx={4} fill={c.mapArea} fillOpacity={photo ? 0.12 : 0.7}
+                    stroke={photo ? "#FFFFFF" : c.green} strokeWidth={2} strokeDasharray="8 6" /> : null}
       {trail ? (
         <G transform={`translate(${ox} ${oy}) scale(${v.ppm})`}>
-          <Path d={trail} fill="none" stroke={c.blue} strokeWidth={4 / v.ppm} strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />
+          <Path d={trail} fill="none" stroke={c.blue} strokeWidth={4 / v.ppm} strokeLinecap="round" strokeLinejoin="round" opacity={photo ? 0.9 : 0.55} />
         </G>) : null}
       {Object.entries(m.tags).map(([id, t]) => {
         const [x, y] = S(t.x, t.y);
         return (
           <G key={id}>
-            <Rect x={x - 8} y={y - 8} width={16} height={16} rx={3} fill={c.ink} />
+            <Rect x={x - 8} y={y - 8} width={16} height={16} rx={3} fill={c.ink} stroke={halo} strokeWidth={2} />
+            {photo ? <SvgText x={x + 14} y={y + 5} fontSize={13} fontWeight="600" fill={halo} stroke={halo} strokeWidth={3}>{"Palik " + id}</SvgText> : null}
             <SvgText x={x + 14} y={y + 5} fontSize={13} fontWeight="600" fill={c.ink}>{"Palik " + id}</SvgText>
           </G>);
       })}
@@ -218,10 +242,11 @@ function Drawing({ v, w, h, trail, goal, bad, live }: {
           {pose.spos_mm ? <Circle cx={r[0]} cy={r[1]} r={pose.spos_mm * v.ppm} fill={c.blue} fillOpacity={0.12} /> : null}
           {/* th rosnie w lewo, obrot w SVG w prawo */}
           <G transform={`translate(${r[0]} ${r[1]}) rotate(${-(pose.th_deg || 0)})`}>
-            <Rect x={-15} y={-20} width={30} height={40} rx={6} fill={c.ink} />
+            <Rect x={-15} y={-20} width={30} height={40} rx={6} fill={c.ink} stroke={halo} strokeWidth={2} />
             <Path d="M-7 -8L0 -16L7 -8" fill="none" stroke={c.card} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
           </G>
         </G>) : null}
+      {photo ? <Rect x={12} y={h - 30} width={step * v.ppm + 58} height={24} rx={6} fill="#FFFFFF" fillOpacity={0.8} /> : null}
       <Path d={`M20 ${h - 18}h${(step * v.ppm).toFixed(1)}`} stroke={c.ink} strokeWidth={3} />
       <SvgText x={28 + step * v.ppm} y={h - 13} fontSize={13} fill={c.ink}>{comma(String(step / 1000)) + " m"}</SvgText>
     </Svg>

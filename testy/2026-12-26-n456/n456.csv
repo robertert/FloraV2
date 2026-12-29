@@ -1,0 +1,14 @@
+time,run,nr,test,setup,result,info,angle_deg,reasons,stall,v_before,moved_after
+2026-12-26T12:59:42+00:00,1,1,N-04,przechyl do przodu,ok,"przechyl 24 st, kola stoja",24.0,4,none,94,0
+2026-12-26T13:00:41+00:00,1,2,N-04,przechyl na lewy bok,ok,"przechyl 29 st, kola stoja",28.6,4,none,90,0
+2026-12-26T13:01:07+00:00,1,3,N-04,przechyl na prawy bok,KOLA NIE STANELY,751 zliczen w 2 s,21.5,4,none,96,751
+2026-12-26T13:01:39+00:00,1,4,N-06,lewe kolo,powtorka,"jazda w tyl zablokowana przed proba (powody 3, z tylu 245 mm)",,,,,
+2026-12-26T13:02:10+00:00,1,4,N-06,lewe kolo,ok,"odciete oba silniki, wykryl: enkoder left",1.5,0,left,46,0
+2026-12-26T13:02:29+00:00,1,5,N-06,prawe kolo,ok,"odciete oba silniki, wykryl: prad",0.8,0,current,35,0
+2026-12-26T13:02:49+00:00,1,6,N-06,lewe kolo,ok,"odciete oba silniki, wykryl: prad",1.0,0,current,42,0
+2026-12-26T13:05:02+00:00,1,7,N-05,odlaczenie 1,ok,"stanal po 689 mm, pilot: safety",,17,,,0
+2026-12-26T13:07:21+00:00,1,8,N-05,odlaczenie 2,ok,"stanal po 288 mm, pilot: safety",,17,,,0
+2026-12-26T13:09:12+00:00,1,9,N-05,odlaczenie 3,powtorka,maszt nie byl odlaczony w czasie jazdy,,1,,,0
+2026-12-26T13:11:23+00:00,1,9,N-05,odlaczenie 3,ok,"stanal po 287 mm, pilot: safety",,17,,,0
+2026-12-26T13:25:34+00:00,2,3,N-04,przechyl na prawy bok,powtorka,"robot opuszczony za wczesnie (do 1 st), trzymaj go dluzej",20.1,4,none,92,1480
+2026-12-26T13:26:02+00:00,2,3,N-04,przechyl na prawy bok,ok,"przechyl 23 st, kola stoja",22.9,4,none,89,0

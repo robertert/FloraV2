@@ -134,6 +134,7 @@ export interface ConfigSeek { area?: [number, number, number, number] | null }
 /** config_nav (retain) - tylko pola uzywane przez klienta */
 export interface ConfigNav {
   cam_x_mm?: number; cam_y_mm?: number; cam_yaw_deg?: number; cam_h_mm?: number; tag_h_mm?: number;
+  site_lat?: number; site_lon?: number;
   [k: string]: unknown;
 }
 

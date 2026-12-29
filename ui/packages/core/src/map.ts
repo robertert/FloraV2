@@ -96,7 +96,7 @@ export class MapModel {
    * Promienie do widzianych teraz znacznikow: od kamery glownej pozy
    * w kierunku namiaru, na odleglosc pozioma (jak w hub_nav.c).
    */
-  seenRays(now = Date.now()): { from: Pt; to: Pt }[] {
+  seenRays(now = Date.now()): { id: number; from: Pt; to: Pt }[] {
     const p = this.pose["tele/pose"];
     if (!p || !this.seen || now - this.seenAt >= SEEN_TTL_MS) return [];
     const th = (p.th_deg || 0) * Math.PI / 180;
@@ -108,7 +108,7 @@ export class MapModel {
     return this.seen.map((t) => {
       const a = th - ((t.brg_deg || 0) + (c.yaw || 0)) * Math.PI / 180;   /* brg dodatni w prawo */
       const d = t.mm > Math.abs(c.dh) ? Math.sqrt(t.mm * t.mm - c.dh * c.dh) : t.mm;
-      return { from, to: { x: from.x + d * Math.cos(a), y: from.y + d * Math.sin(a) } };
+      return { id: t.id, from, to: { x: from.x + d * Math.cos(a), y: from.y + d * Math.sin(a) } };
     });
   }
 }
@@ -162,13 +162,14 @@ export function zoomAt(v: View, w: number, h: number, px: number, py: number, fa
  * Dotyk: punkt mapy spod srodka palcow (from) wedruje pod ich nowy srodek (to).
  * Jeden palec przesuwa, dwa takze skaluja. v = widok z poczatku gestu.
  */
-export function gestureView(v: View, w: number, h: number, from: [number, number][], to: [number, number][]): View {
+export function gestureView(v: View, w: number, h: number, from: [number, number][], to: [number, number][],
+                            ppmMin = PPM_MIN): View {
   const mid = (p: [number, number][]): [number, number] =>
     [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
   const span = (p: [number, number][]) => (p.length < 2 ? 1 : Math.max(1, Math.hypot(p[0]![0] - p[1]![0], p[0]![1] - p[1]![1])));
   const [fx, fy] = mid(from), [tx, ty] = mid(to);
   const [mx, my] = toMap(v, w, h, fx, fy);
-  const nv = { ...v, ppm: Math.min(PPM_MAX, Math.max(PPM_MIN, (v.ppm * span(to)) / span(from))) };
+  const nv = { ...v, ppm: Math.min(PPM_MAX, Math.max(ppmMin, (v.ppm * span(to)) / span(from))) };
   const [nx, ny] = toMap(nv, w, h, tx, ty);
   return { ...nv, cx: nv.cx + mx - nx, cy: nv.cy + my - ny };
 }

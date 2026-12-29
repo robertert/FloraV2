@@ -404,13 +404,16 @@ esp_err_t flora_ota_start(const char *arg)
         s_cfg.make_safe();
     }
 
+    /* Kopia: zadanie zwalnia job od razu po starcie. */
+    char want[VERSION_MAX];
+    strcpy(want, job->want);
     /* TLS i pobieranie potrzebuja wiecej stosu niz zadanie MQTT. */
     if (xTaskCreate(ota_task, "ota", 8192, job, 3, NULL) != pdPASS) {
         free(job);
         s_busy = false;
         return ESP_ERR_NO_MEM;
     }
-    report("starting", job->want, 0, NULL, false);
+    report("starting", want, 0, NULL, false);
     return ESP_OK;
 }
 

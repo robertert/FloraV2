@@ -8,6 +8,7 @@
 #include "flora_seek.h"
 
 #define DEG2RAD 0.017453292f
+#define ADVANCE_MIN_MM 100.0f   /* krotszy dojazd niewiele ponad tolerancje pilota */
 
 float flora_seek_contrast(const float lux[4])
 {
@@ -119,10 +120,11 @@ static void finish(flora_seek_t *s, flora_seek_out_t *o, flora_seek_result_t res
     s->dwell_since_s = now;
     s->in_shade = false;
     o->result = res;
-    if (res == FLORA_SEEK_RES_IMPROVED) {
+    s->advancing = false;
+    if (res == FLORA_SEEK_RES_IMPROVED && s->bdirect) {
         s->backoff_cur_s = 0;
         s->backoff_on = false;
-    } else if (res == FLORA_SEEK_RES_NO_GAIN || res == FLORA_SEEK_RES_BLOCKED) {
+    } else if (res != FLORA_SEEK_RES_ABORTED) {
         s->backoff_cur_s = s->backoff_cur_s ? s->backoff_cur_s * 2 : c->backoff_s;
         if (s->backoff_cur_s > c->backoff_max_s) {
             s->backoff_cur_s = c->backoff_max_s;
@@ -134,6 +136,34 @@ static void finish(flora_seek_t *s, flora_seek_out_t *o, flora_seek_result_t res
             s->ref = s->lux_f;
         }
     }
+}
+
+/**
+ * Kopula w sloncu: jeszcze advance_mm w kierunku ostatniego przejazdu, zeby
+ * w sloncu stanal caly robot. false, gdy nie ma dokad (granica obszaru).
+ */
+static bool advance(flora_seek_t *s, const flora_seek_in_t *in, flora_seek_out_t *o)
+{
+    const flora_seek_cfg_t *c = &s->cfg;
+    const float dx = in->x_mm - s->px, dy = in->y_mm - s->py;
+    const float n = hypotf(dx, dy);
+    float x0, y0, x1, y1;
+    if (c->advance_mm <= 0.0f || n < 1.0f || !inner_box(c, &x0, &y0, &x1, &y1)) {
+        return false;
+    }
+    const float tx = clampf(in->x_mm + c->advance_mm * dx / n, x0, x1);
+    const float ty = clampf(in->y_mm + c->advance_mm * dy / n, y0, y1);
+    if (hypotf(tx - in->x_mm, ty - in->y_mm) < ADVANCE_MIN_MM) {
+        return false;
+    }
+    s->tx = tx;
+    s->ty = ty;
+    s->advancing = true;
+    s->state = FLORA_SEEK_RETURN;
+    o->cmd = FLORA_SEEK_CMD_GOTO;
+    o->gx = tx;
+    o->gy = ty;
+    return true;
 }
 
 /** Koniec listy punktow: zostac, wrocic do najlepszego albo uznac porazke. */
@@ -233,6 +263,8 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
             s->bx = s->ox;
             s->by = s->oy;
             s->blux = s->lux0;
+            s->bdirect = direct;
+            s->advancing = false;
             s->best_is_here = s->ox == in->x_mm && s->oy == in->y_mm;
             if (!next_probe(s, &o)) {
                 /* Obszar za maly na jakikolwiek odcinek. */
@@ -252,6 +284,11 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
             break;
         }
         if (in->nav == FLORA_SEEK_NAV_BUSY) {
+            break;
+        }
+        if (s->advancing) {
+            /* Slonce juz znalezione - niedojechanie niczego nie psuje. */
+            finish(s, &o, FLORA_SEEK_RES_IMPROVED, now);
             break;
         }
         if (s->state == FLORA_SEEK_RETURN) {
@@ -302,11 +339,15 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
                 s->blux = avg;
                 s->bx = in->x_mm;
                 s->by = in->y_mm;
+                s->bdirect = con >= c->contrast_min;
                 s->best_is_here = true;
             } else {
                 s->best_is_here = false;
             }
-            if (s->best_is_here && con >= c->contrast_min && avg >= c->gain_ratio * s->lux0) {
+            if (s->best_is_here && s->bdirect && avg >= c->gain_ratio * s->lux0) {
+                if (advance(s, in, &o)) {
+                    break;
+                }
                 finish(s, &o, FLORA_SEEK_RES_IMPROVED, now);
                 break;
             }
@@ -317,6 +358,10 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
         break;
     }
 
+    if (o.cmd == FLORA_SEEK_CMD_GOTO) {
+        s->px = in->x_mm;
+        s->py = in->y_mm;
+    }
     o.state = s->state;
     o.shade = shade;
     o.day = day;

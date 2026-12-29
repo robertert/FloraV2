@@ -36,6 +36,14 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Do wybrania zdjęcia ogrodu z góry jako tła mapy.",
+          "cameraPermission": "Do zeskanowania kodu z naklejki na robocie.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "@orbital-systems/react-native-esp-idf-provisioning",
         {
           "transport": "ble",
