@@ -254,7 +254,7 @@ z sieci:
       `s_hold_s 7200` i `s_dwell_s 43200` (samo szukanie nie ruszy przez
       godziny). `area_src` w `config_seek` mowi, skad jest obszar. Zapisac `lux` i `contrast`
       w pelnym sloncu i w cieniu. Kontrast w sloncu ma byc wyraznie ponad
-      0,25, w cieniu ponizej - inaczej poprawic `contrast_min`.
+      0,55, w cieniu ponizej - inaczej poprawic `contrast_min`.
 - [ ] Obszar: paliki w naroznikach wpisane `cmd/tag` daja go same
       (`config_seek`: `area_src` = `tags`, `area` = prostokat na palikach);
       `cmd/area "xmin ymin xmax ymax"` tylko, gdy trzeba go zawezic. Plac bez

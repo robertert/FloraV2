@@ -89,6 +89,7 @@ static void sim_tick(sim_t *m)
         .lux_valid = true,
         .lux = sun ? 60000.0f : 8000.0f + (m->brighten ? 1500.0f * m->gotos : 0.0f),
         .contrast = sun ? 0.7f : 0.05f,
+        .lux_max = sun ? 100000.0f : 9000.0f,
         .elev_known = m->elev_known,
         .sun_elev_deg = m->elev,
         .sun_dir_valid = true,
@@ -149,6 +150,29 @@ int main(void)
     check(flora_seek_contrast((float[]){ 100, 100, 100, 100 }) == 0.0f, "kontrast: rowne = 0");
     check(fabsf(flora_seek_contrast((float[]){ 900, 300, 100, 500 }) - 0.8f) < 1e-6f,
           "kontrast: (900-100)/(900+100) = 0,8");
+    {
+        /* F-01, 31.12.2026 przy oknie: cien po 100 s w stanie WATCH liczy sie jako cien. */
+        static const struct { float lux[4]; bool sun; const char *n; } F[] = {
+            { {  8744, 27676,  7032,  8328 }, true,  "F-01: slonce (najslabszy kontrast) = bezposrednie" },
+            { { 19448,  5048,  4576,  8816 }, true,  "F-01: slonce (najciemniejsze) = bezposrednie" },
+            { {    80,    88,   298,   104 }, false, "F-01: cien o kontrascie 0,58 = cien" },
+            { {  5292,  2736,  1636,  2732 }, false, "F-01: cien przy oknie = cien" },
+            { {  1796,  1030,  2956,  2188 }, false, "F-01: chmury = cien" } };
+        for (int k = 0; k < 5; k++) {
+            const flora_seek_cfg_t d = FLORA_SEEK_DEFAULT_CFG();
+            flora_seek_t q;
+            flora_seek_init(&q, &d);
+            const float *l = F[k].lux;
+            for (uint32_t t = 1; t <= 100; t++) {
+                flora_seek_in_t in = { .now_s = t, .lux_valid = true,
+                    .lux = 0.25f * (l[0] + l[1] + l[2] + l[3]),
+                    .lux_max = fmaxf(fmaxf(l[0], l[1]), fmaxf(l[2], l[3])),
+                    .contrast = flora_seek_contrast(l), .elev_known = true, .sun_elev_deg = 16 };
+                flora_seek_update(&q, &in);
+            }
+            check(q.in_shade == !F[k].sun, F[k].n);
+        }
+    }
     check(flora_seek_contrast((float[]){ 0, 0, 0, 0 }) == 0.0f, "kontrast: ciemno = 0, bez dzielenia przez zero");
 
     /* --- w sloncu: stoi --- */

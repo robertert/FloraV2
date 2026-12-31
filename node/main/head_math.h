@@ -203,31 +203,10 @@ typedef struct {
 } head_sun_t;
 
 /**
- * Krzyz sciaga wynik do przekatnych (45, 135... st): zmierzony = t + A sin(4t).
- * A dobrane z proby F-01 z 28.12.2026 (8 ustawien, slonce za chmurami, ok. 3 klx);
- * w pelnym sloncu jeszcze niesprawdzone. Dopasowanie chcialo ok. 14,3, ale przy tej
- * wartosci odwrotnosc jest na przekatnych pionowa i wzmacnia szum bez granic.
- * Musi byc 4A < 1 rad, czyli A < 14,3 st. 0 wylacza poprawke.
- */
-#define HEAD_SUN_CROSS_DEG 12.0f
-
-/** Prawdziwy kierunek z kierunku policzonego z krzyza: odwrotnosc t + A sin(4t). */
-static inline float head_sun_uncross(float meas_deg)
-{
-    float lo = meas_deg - HEAD_SUN_CROSS_DEG, hi = meas_deg + HEAD_SUN_CROSS_DEG;
-    for (int i = 0; i < 16; i++) {
-        float t = 0.5f * (lo + hi);
-        if (t + HEAD_SUN_CROSS_DEG * sinf(4.0f * t * HEAD_DEG2RAD) < meas_deg) {
-            lo = t;
-        } else {
-            hi = t;
-        }
-    }
-    return head_wrap360(0.5f * (lo + hi));
-}
-
-/**
- * @brief Azymut slonca z czterech czujnikow ustawionych w krzyz.
+ * @brief Strona, z ktorej swieci slonce, z czterech czujnikow w krzyzu.
+ *
+ * Dokladnosc to strona, nie kurs: w pelnym sloncu zwykle tylko jeden kanal
+ * widzi je wprost i wynik przeskakuje do 0/90/180/270 st (F-01, 31.12.2026).
  *
  * Kanaly w kolejnosci N, E, S, W - czyli 0, 90, 180, 270 stopni wzgledem
  * glowicy. Liczymy wazona sume wektorowa: kazdy czujnik ciagnie w swoim
@@ -277,7 +256,7 @@ static inline head_sun_t head_sun_azimuth(const float lux[HEAD_SUN_CHANNELS],
         return out;
     }
 
-    out.azimuth_deg = head_sun_uncross(atan2f(vy, vx) * HEAD_RAD2DEG);
+    out.azimuth_deg = head_wrap360(atan2f(vy, vx) * HEAD_RAD2DEG);
     out.valid = true;
     (void)sum;
     return out;

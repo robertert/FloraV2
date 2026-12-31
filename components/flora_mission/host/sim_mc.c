@@ -232,6 +232,7 @@ static flora_mission_out_t run_tick(run_t *r, float lux, float con, float elev, 
     flora_mission_in_t in = {
         .enabled = true, .pose_ok = true, .drive_allowed = true, .autonomy_ok = true,
         .seek = { .now_s = r->now, .lux_valid = true, .lux = lux, .contrast = con,
+                  .lux_max = lux * 4 * (1 + con) / (4 - 2 * con),
                   .elev_known = true, .sun_elev_deg = elev, .sun_dir_valid = true,
                   .sun_map_deg = sun_deg, .x_mm = w->x + w->ex, .y_mm = w->y + w->ey, .nav = nav },
     };

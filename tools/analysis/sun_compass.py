@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-F-01: kierunek slonca z krzyza VEML wobec obliczonego (NOAA). 8 ustawien co 45 st.
+F-01: strona, z ktorej swieci slonce, i odroznienie slonca od cienia (krzyz VEML).
 
-Robot stoi w pelnym sloncu, na poczatku rownolegle do sciany. Potem sam obraca sie co
-45 st w prawo i w kazdym ustawieniu mierzy. Kat obrotu pochodzi z zyroskopu
+Kierunek: 8 ustawien co 45 st w pelnym sloncu, porownanie z NOAA, limit 45 st. Robot
+startuje rownolegle do sciany i sam sie obraca. Kat obrotu pochodzi z zyroskopu
 (tele/pose_gyro_tags): ten wariant nie uzywa slonca ani kompasu, wiec pomiar nie
-sprawdza sam siebie. Na koncu robot wraca do kierunku startu, a Ty oceniasz przy
-scianie, o ile sie pomylil. --recznie = obracasz go sam, wedlug linii na podlodze.
+sprawdza sam siebie. Na koncu wraca do kierunku startu, a Ty oceniasz przy scianie,
+o ile sie pomylil. --recznie = obracasz go sam, wedlug linii na podlodze.
+Cien: --cien = 3 pomiary bez jazdy, kopula zaslonieta od slonca.
 
-  tools/analysis/sun_compass.py testy/2026-12-28-f01 -h <domena> -p 8883 -u panel \\
-      --cafile /etc/ssl/cert.pem
-  tools/analysis/sun_compass.py testy/2026-12-28-f01 --raport --sciana 172.5
+  tools/analysis/sun_compass.py testy/2026-12-31-f01 -h <domena> -p 8883 -u panel \\
+      --cafile /etc/ssl/cert.pem [--cien]
+  tools/analysis/sun_compass.py testy/2026-12-31-f01 --raport --seria 2 --sciana 172.5
 
 --sciana = azymut geograficzny (CW od polnocy), w ktory patrzy przod robota
 w ustawieniu 1. Odczytac z mapy (geoportal). Bez niego raport pokazuje tylko rozrzut
@@ -35,11 +36,26 @@ CSV = "f01.csv"
 END_CSV = "f01_koniec.csv"     # powrot do kierunku startu: zyroskop i sciana
 GYRO = "pose_gyro_tags"
 MIN_LUX = 15000     # prog robota: ponizej nie uznaje swiatla za slonce
-LIMIT = 15
+LIMIT = 45          # wskazana ma byc strona, z ktorej swieci slonce
+CONTRAST = 0.55     # jak contrast_min w flora_seek.h; do tego MIN_LUX jak direct_lux
+SHADE_CSV = "f01_cien.csv"
+SHADE_FIELDS = ["time", "nr", "contrast", "lux_max", "lux_0", "lux_1", "lux_2", "lux_3"]
 
 
 def wrap(d):
     return (d + 180) % 360 - 180
+
+
+def contrast(lux):          # jak flora_seek_contrast()
+    return (max(lux) - min(lux)) / (max(lux) + min(lux)) if max(lux) > 0 else 0.0
+
+
+def direct(lux):            # jak is_direct() w flora_seek.c
+    return contrast(lux) >= CONTRAST and max(lux) >= MIN_LUX
+
+
+def luxes(x):
+    return [float(x[f"lux_{i}"]) for i in range(4)]
 
 
 def cmean(v):
@@ -242,6 +258,24 @@ def run(a, r):
         round(wrap(gyro(r)[0] - g0), 1), wall])), END_FIELDS)
 
 
+def shade(a, r):
+    path = os.path.join(a.session, SHADE_CSV)
+    first = len(load(path)) + 1
+    for n in range(first, first + 3):
+        if input(f"\ncien {n - first + 1}/3: zaslon kopule od slonca, odsun sie. Enter = pomiar, q = koniec ").strip() == "q":
+            return
+        r.samples = []
+        time.sleep(a.czas)
+        v = [m["lux"] for _, m in r.samples]
+        if len(v) < a.czas / 4:
+            raise RuntimeError(f"za malo pomiarow ({len(v)}) - lacze albo glowica")
+        lux = [statistics.median(x[i] for x in v) for i in range(4)]
+        append(path, dict(zip(SHADE_FIELDS, [
+            datetime.now(timezone.utc).isoformat(timespec="seconds"), n,
+            round(contrast(lux), 2), max(lux), *lux])), SHADE_FIELDS)
+        print(f"  kontrast {contrast(lux):.2f}, {max(lux):.0f} lx")
+
+
 def load(path):
     if not os.path.exists(path):
         return []
@@ -251,54 +285,64 @@ def load(path):
 
 def report(a):
     rows = load(os.path.join(a.session, CSV))
+    dark = load(os.path.join(a.session, SHADE_CSV))
     if not rows:
         print("brak wynikow")
         return
-    last = rows[-1]["run"]
-    rows = [x for x in rows if x["run"] == last]
-    # Azymut przodu w ustawieniu 1, jaki wychodzi z kazdego pomiaru osobno.
-    axis = [float(x["sun_az"]) - float(x["meas_az"]) - float(x["turn_deg"]) for x in rows]
-    fit = cmean(axis) % 360
+    run_id = a.seria or rows[-1]["run"]
+    rows = [x for x in rows if x["run"] == run_id]
+    if not rows:
+        print(f"brak serii {run_id}")
+        return
+    # Kat zawsze z lux: w head-v0.14.0 (31.12.2026) meas_az mialo wycofana poprawke.
+    meas = [math.degrees(math.atan2(l[1] - l[3], l[0] - l[2])) % 360 for l in map(luxes, rows)]
+    con = [contrast(luxes(x)) for x in rows]
+    fit = cmean([float(x["sun_az"]) - m - float(x["turn_deg"]) for x, m in zip(rows, meas)]) % 360
     known = a.sciana is not None
     ref = a.sciana if known else fit
-    print(f"\nseria {last}, ustawien {len(rows)} z 8")
-    print("  nr  obrot  slonce NOAA  zmierzony  oczekiwany    blad      lx")
+    print(f"\nseria {run_id}, ustawien {len(rows)} z 8")
+    print("  nr  obrot  slonce NOAA  zmierzony  oczekiwany    blad      lx  kontrast")
     errs = []
-    for x in rows:
+    for x, m, c in zip(rows, meas, con):
         want = float(x["sun_az"]) - ref - float(x["turn_deg"])
-        e = wrap(float(x["meas_az"]) - want)
+        e = wrap(m - want)
         errs.append(e)
-        print(f"  {x['nr']:>2} {x['turn_deg']:>6} {float(x['sun_az']):12.1f} {float(x['meas_az']):10.1f} "
-              f"{want % 360:11.1f} {e:+7.1f} {float(x['lux_max']):7.0f}")
+        print(f"  {x['nr']:>2} {x['turn_deg']:>6} {float(x['sun_az']):12.1f} {m:10.1f} "
+              f"{want % 360:11.1f} {e:+7.1f} {float(x['lux_max']):7.0f} {c:9.2f}")
     worst = max(abs(e) for e in errs)
-    print(f"blad: najwiekszy {worst:.1f} st, sredni {statistics.mean(abs(e) for e in errs):.1f} st")
-    # Od head-v0.14.0 meas_az ma juz poprawke krzyza (head_sun_uncross); surowy kat z lux.
-    raw = [math.degrees(math.atan2(float(x["lux_1"]) - float(x["lux_3"]),
-                                   float(x["lux_0"]) - float(x["lux_2"]))) for x in rows]
-    diff = [wrap(m - float(x["sun_az"]) + float(x["turn_deg"])) for m, x in zip(raw, rows)]
-    ax = -a.sciana if known else cmean(diff)
-    print(f"to samo bez poprawki w glowicy: najwiekszy {max(abs(wrap(q - ax)) for q in diff):.1f} st")
+    print(f"blad: najwiekszy {worst:.1f} st, sredni {statistics.mean(abs(e) for e in errs):.1f} st (limit {LIMIT})")
     print(f"azymut przodu w ustawieniu 1 wedlug samego krzyza: {fit:.1f} st")
     for x in load(os.path.join(a.session, END_CSV)):
-        if x["run"] == last:
+        if x["run"] == run_id:
             print(f"blad zyroskopu po pelnym obrocie: {wrap(float(x['gyro_deg']) - float(x['wall_deg'])):+.1f} st")
-    dim = sum(float(x["lux_max"]) < MIN_LUX for x in rows)
+    dcon = [contrast(luxes(x)) for x in dark]
+    print(f"kontrast w sloncu {min(con):.2f}-{max(con):.2f}, w cieniu "
+          + (f"{min(dcon):.2f}-{max(dcon):.2f} ({len(dcon)} pomiarow)" if dcon else "brak pomiarow (--cien)")
+          + f", prog {CONTRAST}")
+    print(f"slonce rozpoznane w {sum(direct(luxes(x)) for x in rows)} z {len(rows)} ustawien, "
+          f"cien w {sum(not direct(luxes(x)) for x in dark)} z {len(dark)} (kontrast i {MIN_LUX} lx)")
+    dim = [x["nr"] for x in rows if float(x["lux_max"]) < MIN_LUX]
+    missing = []
+    if len(rows) < 8:
+        missing.append("pelnej serii 8 ustawien")
     if dim:
-        print(f"UWAGA: {dim} z {len(rows)} ustawien ponizej {MIN_LUX} lx - robot sam odrzucilby takie swiatlo")
+        missing.append(f"pelnego slonca w ustawieniu {', '.join(dim)} (ponizej {MIN_LUX} lx)")
+    if len(dcon) < 3:
+        missing.append("3 pomiarow w cieniu (--cien)")
     if not known:
-        print("BEZ --sciana to tylko rozrzut miedzy ustawieniami; podaj azymut z mapy, zeby ocenic F-01")
-    elif dim:
-        print(f"blad {'miesci sie w limicie' if worst <= LIMIT else 'przekracza limit'} {LIMIT} st, "
-              "ale bez zaliczenia: za malo swiatla")
-    elif len(rows) < 8:
-        print("seria niepelna")
-    else:
-        print(f"F-01: {'ZALICZONE' if worst <= LIMIT else 'NIEZALICZONE'} (limit {LIMIT} st)")
+        missing.append("azymutu z mapy (--sciana); bez niego blad to tylko rozrzut")
+    if missing:
+        print("F-01 bez oceny, brakuje: " + "; ".join(missing))
+        return
+    ok = worst <= LIMIT and all(direct(luxes(x)) for x in rows) and not any(direct(luxes(x)) for x in dark)
+    print(f"F-01: {'ZALICZONE' if ok else 'NIEZALICZONE'}")
 
 
 def main():
     p = parser(__doc__)
     p.add_argument("--raport", action="store_true", help="tylko podsumowanie, bez robota")
+    p.add_argument("--seria", help="ktora serie pokazac w raporcie (domyslnie ostatnia)")
+    p.add_argument("--cien", action="store_true", help="3 pomiary w cieniu zamiast serii w sloncu")
     p.add_argument("--recznie", action="store_true", help="bez samodzielnego obrotu")
     p.add_argument("--sciana", type=float, help="azymut przodu robota w ustawieniu 1, z mapy")
     p.add_argument("--czas", type=float, default=60, help="pomiar w jednym ustawieniu [s]")
@@ -312,7 +356,7 @@ def main():
         os.makedirs(a.session, exist_ok=True)
         r = SunRobot(a)
         try:
-            run(a, r)
+            (shade if a.cien else run)(a, r)
         except (KeyboardInterrupt, EOFError):
             print("\nprzerwane")
         except RuntimeError as e:
@@ -320,7 +364,7 @@ def main():
         except subprocess.SubprocessError:      # bez tresci polecenia: zawiera haslo
             print("blad: nie udalo sie wyslac komendy do brokera")
         finally:
-            if not a.recznie:
+            if not a.recznie and not a.cien:
                 try:
                     r.cmd("goto", "stop", tries=4)
                 except (subprocess.SubprocessError, OSError):

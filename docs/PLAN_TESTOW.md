@@ -149,7 +149,7 @@ zatwierdzone 14.12.2026 do wpisania w tabelę 3.5; mogą jeszcze drgnąć.
 
 | ID | Test | Ile | Miejsce | Dane / skrypt |
 |---|---|---|---|---|
-| F-01 | robot stoi w słońcu, 8 orientacji co 45°, po 1 min; azymut z krzyża vs NOAA, błąd <= 15° | 1 seria | w pokoju przy oknie, w plamie słońca (okno na południe) albo balkon | `tele/nav_sun`, `sun_compass.py` |
+| F-01 | strona słońca i cień: 8 orientacji co 45° w słońcu, po 1 min, kierunek z krzyża podąża za obrotem robota (żyroskop, NOAA), odchylenie <= 45° od osi dopasowanej, azymut bezwzględny niesprawdzany; słońce = kontrast >= 0,55 i najjaśniejszy czujnik >= 15 klx, inaczej cień | 1 seria + 3 pomiary w cieniu | w pokoju przy oknie, w plamie słońca (okno na południe) albo balkon | `tele/nav_sun`, `sun_compass.py` |
 | F-02 S | symulacja: losowy ogród, cień i start | **100 scenariuszy, >= 90 w słońcu** | komputer | `sim_mc` |
 | F-02 T | `goto` do celów w prostokącie trasy (rogi, środki boków, środek) | 20 | pokój | `tele/pilot`, `goto_stats.py` |
 | F-03 | symulacja doby pełnego zachmurzenia | 1 doba, **<= 5 szukań** (jedno szukanie to kilka odcinków) | komputer | `sim_mc` |

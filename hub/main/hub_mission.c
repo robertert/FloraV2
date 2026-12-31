@@ -135,7 +135,7 @@ void hub_mission_tick(void)
 {
     static uint32_t seq_sun, tick;
     static int64_t  sun_us;
-    static float    lux, contrast;
+    static float    lux, lux_max, contrast;
     static bool     have_sun, nav_force_fail, was_enabled;
     static int      last_state = -1;
 
@@ -178,6 +178,7 @@ void hub_mission_tick(void)
         }
         lux = 0.25f * (l[0] + l[1] + l[2] + l[3]);
         contrast = flora_seek_contrast(l);
+        lux_max = fmaxf(fmaxf(l[0], l[1]), fmaxf(l[2], l[3]));
         sun_us = now_us;
         have_sun = true;
     }
@@ -215,6 +216,7 @@ void hub_mission_tick(void)
             .now_s         = now_s,
             .lux_valid     = have_sun && now_us - sun_us <= LUX_MAX_AGE_US,
             .lux           = lux,
+            .lux_max       = lux_max,
             .contrast      = contrast,
             .elev_known    = sun_known,
             .sun_elev_deg  = elev,

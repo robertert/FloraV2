@@ -365,43 +365,16 @@ int main(int argc, char **argv)
     /* ================= KRZYZ SLONECZNY ================= */
     printf("\nKierunek slonca z krzyza (head_sun_azimuth):\n");
     {
-        float worst_inv = 0.0f, worst_axis = 0.0f;
-        for (int t = 0; t < 360; t++) {
-            float m = t + HEAD_SUN_CROSS_DEG * sinf(4.0f * t * HEAD_DEG2RAD);
-            float e = fabsf(diff180(head_sun_uncross(m), (float)t));
-            if (e > worst_inv) worst_inv = e;
+        /* F-01, 31.12.2026, seria 1: slonce wprost na jednym czujniku. */
+        static const struct { float lux[4], side; } S[] = {
+            { {  8430,  8372,  7998, 42008 }, 270 }, { {  9408,  5916, 33572,  9704 }, 180 },
+            { {  4390, 35636,  9168,  6220 },  90 }, { { 30964,  7096,  6824,  6144 },   0 } };
+        bool ok = true;
+        for (int i = 0; i < 4; i++) {
+            head_sun_t h = head_sun_azimuth(S[i].lux, 50, 0.1f);
+            ok = ok && h.valid && fabsf(diff180(h.azimuth_deg, S[i].side)) < 15.0f;
         }
-        check(worst_inv < 0.1f, "poprawka odwraca t + A sin(4t) w calym obrocie");
-        for (int k = 0; k < 4; k++) {
-            float lux[4] = { 1000, 1000, 1000, 1000 };
-            lux[k] = 3000;
-            float e = fabsf(diff180(head_sun_azimuth(lux, 50, 0.1f).azimuth_deg, 90.0f * k));
-            if (e > worst_axis) worst_axis = e;
-        }
-        check(worst_axis < 0.1f, "slonce na wprost czujnika: kierunek bez zmian");
-
-        /* Proba F-01 z 28.12.2026: mediany lux i oczekiwany kat z dokladnoscia do
-         * stalej (azymut sciany nieznany), wiec liczy sie rozrzut wokol sredniej. */
-        static const float L[8][4] = {
-            { 2564, 1524, 1144, 2624 }, { 2056, 1448, 1072, 2584 },
-            { 1960, 1410, 2638, 2904 }, { 1796, 1030, 2956, 2188 },
-            { 1232, 2280, 2946, 1896 }, { 1056, 2764, 2376, 1426 },
-            { 2654, 2704, 1960, 1112 }, { 2832, 2232, 1608, 1216 } };
-        static const float want[8] = { 155.31f - 359.9f, 155.57f - 41.9f, 155.83f - 87.4f,
-            156.09f - 134.1f, 156.37f - 176.4f, 156.63f - 221.9f, 156.89f - 266.6f, 157.15f - 312.0f };
-        float d[8], sx = 0, sy = 0, worst_f01 = 0.0f;
-        for (int i = 0; i < 8; i++) {
-            d[i] = head_sun_azimuth(L[i], 50, 0.1f).azimuth_deg - want[i];
-            sx += cosf(d[i] * HEAD_DEG2RAD);
-            sy += sinf(d[i] * HEAD_DEG2RAD);
-        }
-        float axis = atan2f(sy, sx) * HEAD_RAD2DEG;
-        for (int i = 0; i < 8; i++) {
-            float e = fabsf(diff180(d[i], axis));
-            if (e > worst_f01) worst_f01 = e;
-        }
-        printf("  dane F-01 28.12: najwiekszy blad %.1f st (bez poprawki 21.1)\n", worst_f01);
-        check(worst_f01 < 15.0f, "dane F-01 z 28.12: najwiekszy blad < 15 st");
+        check(ok, "dane F-01: strona najjasniejszego czujnika");
     }
 
     /* ================= FILTR POCHYLENIA ================= */

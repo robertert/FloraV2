@@ -21,6 +21,11 @@ float flora_seek_contrast(const float lux[4])
     return sum > 0.0f ? (hi - lo) / sum : 0.0f;
 }
 
+static bool is_direct(const flora_seek_cfg_t *c, float contrast, float lux_max)
+{
+    return contrast >= c->contrast_min && lux_max >= c->direct_lux;
+}
+
 void flora_seek_init(flora_seek_t *s, const flora_seek_cfg_t *cfg)
 {
     memset(s, 0, sizeof *s);
@@ -206,12 +211,14 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
         if (!s->have_lux) {
             s->lux_f = in->lux;
             s->con_f = in->contrast;
+            s->max_f = in->lux_max;
             s->ref = in->lux;
             s->have_lux = true;
         } else {
             const float a = c->lux_tau_s > 0.0f ? dt / (c->lux_tau_s + dt) : 1.0f;
             s->lux_f += a * (in->lux - s->lux_f);
             s->con_f += a * (in->contrast - s->con_f);
+            s->max_f += a * (in->lux_max - s->max_f);
         }
     }
     if (s->have_lux) {
@@ -225,7 +232,7 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
 
     const bool day = in->elev_known ? in->sun_elev_deg > c->min_elev_deg
                                     : (s->have_lux && s->lux_f > c->min_lux);
-    const bool direct = s->have_lux && s->con_f >= c->contrast_min;
+    const bool direct = s->have_lux && is_direct(c, s->con_f, s->max_f);
     const bool shade = s->have_lux && day &&
                        (!direct || s->lux_f < c->shade_ratio * s->ref);
 
@@ -303,7 +310,7 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
             s->best_is_here = false;
             s->state = FLORA_SEEK_MEASURE;
             s->meas_since_s = now;
-            s->meas_sum = s->meas_con = 0.0f;
+            s->meas_sum = s->meas_con = s->meas_max = 0.0f;
             s->meas_n = 0;
         } else {
             /* Przeszkoda albo brak postepu: ten punkt przepada. Robot mogl
@@ -324,6 +331,7 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
         if (in->lux_valid && isfinite(in->lux)) {
             s->meas_sum += in->lux;
             s->meas_con += in->contrast;
+            s->meas_max += in->lux_max;
             s->meas_n++;
         }
         if ((uint32_t)(now - s->meas_since_s) < c->settle_s) {
@@ -332,14 +340,16 @@ flora_seek_out_t flora_seek_update(flora_seek_t *s, const flora_seek_in_t *in)
         if (s->meas_n > 0) {
             const float avg = s->meas_sum / (float)s->meas_n;
             const float con = s->meas_con / (float)s->meas_n;
+            const float top = s->meas_max / (float)s->meas_n;
             /* Filtr wolny nie nadazyl za przejazdem - podstawiamy pomiar. */
             s->lux_f = avg;
             s->con_f = con;
+            s->max_f = top;
             if (avg > s->blux) {
                 s->blux = avg;
                 s->bx = in->x_mm;
                 s->by = in->y_mm;
-                s->bdirect = con >= c->contrast_min;
+                s->bdirect = is_direct(c, con, top);
                 s->best_is_here = true;
             } else {
                 s->best_is_here = false;

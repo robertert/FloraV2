@@ -461,8 +461,28 @@ tylko przy swietle bezposrednim, margines obszaru 400 -> 500 mm. Na robocie jesz
 N-02 T byl robiony przy 400 mm.
 Nieudane F-02 to glownie start w rogu albo cien na wszystkich punktach w zasiegu 1,5 m.
 
-### Krzyz sloneczny: poprawka kierunku w glowicy, 29.12.2026 (do wgrania, F-01 do powtorzenia)
+### F-01 - kompas sloneczny w pelnym sloncu, 31.12.2026 (`testy/2026-12-31-f01/`): zmiana celu
 
-Czujniki sciagaja wynik do przekatnych, wiec `head_sun_uncross` w `head_math.h` odwraca t + 12 sin(4t).
-Na danych z 28.12: najwiekszy blad 21,1 -> 12,7 st. To te same dane, na ktorych dobrano poprawke, przy
-ok. 3 klx i bez azymutu sciany, wiec to nie jest wynik F-01. W pelnym sloncu niesprawdzone.
+- Dwie serie po 8 ustawien przy oknie. Bez azymutu sciany, wiec to rozrzut miedzy ustawieniami.
+- **Seria 1:** ustawienie 3 tylko 12 klx (blad 93 st, prawdopodobnie cien). W pozostalych siedmiu
+  najwiekszy blad co najmniej ok. 23 st przy dowolnym azymucie sciany.
+- **Seria 2:** wszystkie 8 w sloncu (19-40 klx), najwiekszy blad 20,7 st, sredni 11,5 st.
+- **Pierwotny cel (kurs do 15 st) NIESPELNIONY.** W pelnym sloncu zwykle tylko jeden czujnik widzi je
+  wprost, wiec wynik przeskakuje do najblizszego z czterech kierunkow.
+- **Nowy cel, przyjety po tych pomiarach:** strona, z ktorej swieci slonce (do 45 st), i odroznienie
+  slonca od cienia kontrastem (max - min) / (max + min). Slonce 0,59-0,78, chmury 28.12 0,35-0,48,
+  ustawienie 3 0,31. Prog 0,55.
+- Poprawka krzyza z `head-v0.14.0` (dobrana na danych z chmur) w sloncu pogarszala wynik: wycofana.
+  Kolumna `meas_az` w obu seriach ja zawiera, wiec raport liczy kat z `lux_*`.
+- Zmiany w kodzie: glowna pozycja bez slonca, `contrast_min` 0,25 -> 0,55. Symulacje po zmianie, ziarna
+  1-5: F-02 S 465/500, F-03 najwyzej 5 szukan, N-02 S 0 celow spoza strefy i 0/500 wyjazdow.
+- **Ocena serii 2: kierunek wzgledny ZALICZONY.** Wskazanie podaza za obrotem robota z odchyleniem
+  najwyzej 20,7 st (limit 45) od osi dopasowanej do samych pomiarow.
+- **Kierunek bezwzgledny niesprawdzony.** Azymut sciany znany tylko w przyblizeniu (ok. 240 st), a kat
+  robota wzgledem niej nie zmierzony. Przy starcie dokladnie na 240 st najwiekszy blad bylby 48,7 st.
+- **Cien (3 pomiary):** kontrast 0,53, 0,58, 0,53 przy 5292, 298 i 566 lx. Sam kontrast (prog 0,55) nie
+  wystarcza: 1 z 3 uznany za slonce. Jasnosc rozdziela: w sloncu co najmniej 19 400 lx.
+- **Regula po tych pomiarach:** slonce = kontrast >= 0,55 i najjasniejszy czujnik >= 15 000 lx
+  (`direct_lux` w `flora_seek.h`, wartosc jak w bramce kompasu). Na tych samych danych: slonce 8 z 8,
+  cien 3 z 3. Symulacje (ziarna 1-5) bez zmian. Na robocie jeszcze niesprawdzona.
+- Do zrobienia: sprawdzenie progow w ogrodzie i latem.

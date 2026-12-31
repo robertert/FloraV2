@@ -27,12 +27,12 @@
  *                 Kurs uparcie niezgodny z odometria (10 odrzucen z rzedu,
  *                 np. po poslizgu) poszerza niepewnosc theta i wraca do filtra
  *                 (heading_recover_n w flora_ekf.h).
- *   SUN           kompas sloneczny - POMOCNICZY, patrz bramki nizej
+ *   SUN           kompas sloneczny - tylko warianty porownawcze, nie "full"
  *   TAGS          tylko na postoju (D-034), znaczniki z mapy palikow
  *
  * ================= KOMPAS SLONECZNY =================
- * Pomocniczy - glownym kursem jest magnetometr. Zanim pomiar slonca trafi
- * do EKF, przechodzi bramki z components/flora_nav/include/flora_sungate.h
+ * Nie poprawia glownej pozycji: krzyz wskazuje strone slonca, a nie kurs
+ * (F-01). Zostaje w wariantach head_sun i no_odom. Zanim pomiar trafi do EKF, przechodzi bramki z components/flora_nav/include/flora_sungate.h
  * (swiatlo, slonce nad horyzontem, stalosc, zgodnosc z magnetometrem),
  * ktore odsiewaja lampe we wnetrzu, odbicia i slonce nisko. Do EKF trafia
  * najwyzej jeden pomiar na 5 s.

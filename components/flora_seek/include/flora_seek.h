@@ -10,7 +10,8 @@
  * KIEDY SZUKA (wszystko naraz):
  *   - jest dzien: slonce nad min_elev_deg, a bez zegara lux ponad min_lux,
  *   - cien trwa shade_hold_s: brak swiatla bezposredniego (maly kontrast
- *     miedzy czterema czujnikami krzyza) ALBO jasnosc spadla ponizej
+ *     miedzy czterema czujnikami krzyza albo najjasniejszy ponizej
+ *     direct_lux) ALBO jasnosc spadla ponizej
  *     shade_ratio wzgledem niedawnego maksimum,
  *   - od poprzedniego ruchu minelo min_dwell_s,
  *   - minela przerwa po nieudanym szukaniu (backoff),
@@ -91,7 +92,13 @@ typedef struct {
     uint8_t max_probes;
 
     float    shade_ratio;
-    float    contrast_min;   /**< kontrast krzyza, od ktorego swiatlo jest bezposrednie */
+    /** Kontrast krzyza, od ktorego swiatlo jest bezposrednie. F-01 przy oknie:
+     * slonce 0,59-0,78, chmury 0,35-0,48, cien 0,31. W ogrodzie do sprawdzenia,
+     * zwlaszcza latem: przy wysokim sloncu kontrast jest mniejszy. */
+    float    contrast_min;
+    /** ... i jasnosc najjasniejszego czujnika. Sam kontrast nie wystarcza: przy
+     * oknie cien mial 0,53-0,58 (F-01, 31.12.2026). Jak min_lux w flora_sungate.h. */
+    float    direct_lux;
     uint32_t shade_hold_s;
     uint32_t min_dwell_s;
     uint32_t settle_s;
@@ -114,7 +121,8 @@ typedef struct {
         .step_deg      = 45.0f,       \
         .max_probes    = 5,           \
         .shade_ratio   = 0.5f,        \
-        .contrast_min  = 0.25f,       \
+        .contrast_min  = 0.55f,       \
+        .direct_lux    = 15000.0f,    \
         .shade_hold_s  = 600,         \
         .min_dwell_s   = 1800,        \
         .settle_s      = 20,          \
@@ -131,6 +139,7 @@ typedef struct {
     uint32_t now_s;          /**< zegar monotoniczny, krok ok. 1 s */
     bool     lux_valid;      /**< swiezy pomiar z glowicy */
     float    lux;            /**< srednia z czterech czujnikow krzyza */
+    float    lux_max;        /**< najjasniejszy z czterech */
     float    contrast;       /**< 0..1, patrz flora_seek_contrast() */
     bool     elev_known;     /**< jest czas UTC, wiec znamy pozycje slonca */
     float    sun_elev_deg;
@@ -161,7 +170,7 @@ typedef struct {
 
     bool     started;
     uint32_t last_s;
-    float    lux_f, con_f, ref;
+    float    lux_f, max_f, con_f, ref;
     bool     have_lux;
 
     bool     force;          /**< jednorazowe wymuszenie szukania */
@@ -187,6 +196,7 @@ typedef struct {
     float    px, py;         /**< skad ruszyl biezacy przejazd */
     uint32_t meas_since_s;
     float    meas_sum, meas_con;
+    float    meas_max;
     uint32_t meas_n;
 
     flora_seek_out_t last;

@@ -107,8 +107,8 @@ Swiadomie pominiete, do dopisania pozniej:
 - wylaczanie WiFi glowicy poza serwisem (bilans energii);
 - dawka pompki skalowana napieciem szyny (12,0-14,6 V);
 - prog kontrastu krzyza VEML dla "swiatla bezposredniego" (`contrast_min`
-  0,25 w `flora_seek.h`) jest zalozony, nie zmierzony - porownac `contrast`
-  w `tele/mission` w sloncu i w cieniu.
+  0,55 w `flora_seek.h`) zmierzony tylko przy oknie zima - w ogrodzie i latem porownac
+  `contrast` w `tele/mission` w sloncu i w cieniu.
 
 ### Licznik kulombow (stan naladowania baterii)
 

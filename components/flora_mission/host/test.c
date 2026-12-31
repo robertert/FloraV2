@@ -75,6 +75,7 @@ static void sim_tick(sim_t *s)
             .now_s = s->now,
             .lux_valid = true,
             .lux = sun ? 60000.0f : 8000.0f,
+            .lux_max = sun ? 100000.0f : 8400.0f,
             .contrast = sun ? 0.7f : 0.05f,
             .elev_known = true,
             .sun_elev_deg = 40.0f,

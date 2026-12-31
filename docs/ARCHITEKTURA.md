@@ -802,6 +802,9 @@ po odjęciu najmniejszego kanału (światło rozproszone pada na wszystkie
 cztery równo i rozmywa wynik). Kontrast `(max - min) / max` poniżej progu =
 pełne zachmurzenie, kierunku nie ma.
 
+**Dokładność:** wskazuje stronę, z której świeci słońce, a nie kurs. W pełnym
+słońcu zwykle tylko jeden czujnik widzi je wprost (F-01, 31.12.2026).
+
 Kurs ze słońca liczy dopiero bryła (rozdział 9.5), bo potrzebuje czasu UTC
 i pozycji słońca z algorytmu NOAA.
 
@@ -1045,7 +1048,7 @@ ten sam kod liczył na robocie i na komputerze nad nagraniem.
 
 | Wariant | Źródła | Temat MQTT |
 |---|---|---|
-| `full` (główny) | droga z kół, obrót z żyroskopu, kurs głowicy, słońce, znaczniki | `tele/pose` |
+| `full` (główny) | droga z kół, obrót z żyroskopu, kurs głowicy, znaczniki | `tele/pose` |
 | `odom` | sama odometria | `tele/pose_odom` |
 | `head` | odometria + kurs głowicy | `tele/pose_head` |
 | `head_sun` | odometria + kurs głowicy + słońce | `tele/pose_head_sun` |
@@ -1085,6 +1088,9 @@ z niepewnością 30 cm i 10 st (robot mógł zostać przeniesiony). Przeniesiony
 robot: `cmd/pose_reset "x y th"`.
 
 ### 9.5 Kompas słoneczny w EKF (`flora_sun`, `flora_sungate`)
+
+Tylko w wariantach porównawczych `head_sun` i `no_odom`. Głównej pozycji
+(`full`) nie poprawia, bo krzyż jest na to za mało dokładny (F-01).
 
 **Pozycja słońca:** algorytm NOAA (wzory z arkusza NOAA Solar Calculator),
 ok. 0,01 st w latach 1800-2100, liczony w double (dzień juliański ma ok.
@@ -1331,7 +1337,7 @@ Dawki w ml wymagają kalibracji wydajności (`cmd/pump 10000` do menzurki,
 
 **Kiedy szuka** (wszystko naraz): jest dzień (słońce > 10 st, bez zegara
 > 1000 lx); cień trwa `shade_hold_s` (600 s) - mały kontrast krzyża VEML
-(< 0,25, brak światła bezpośredniego) albo jasność < 50% niedawnego
+(< 0,55) lub najjaśniejszy czujnik < 15 000 lx (brak światła bezpośredniego) albo jasność < 50% niedawnego
 maksimum; od poprzedniego ruchu minęło `min_dwell_s` (1800 s); minęła przerwa
 po nieudanym szukaniu; obszar roboczy ustawiony.
 
