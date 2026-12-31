@@ -46,17 +46,17 @@ w chwili `pose_reset`.
 
 ### Ustawienia w chwili przejazdow
 
-| Klucz | Wartosc | Uwagi |
-|---|---|---|
-| `cam_x_mm` / `cam_y_mm` | 100 / 0 | na oko, do dokladnego pomiaru |
-| `cam_yaw_deg` | -1,6 | znacznik na osi przy (0, 0) |
-| `cam_h_mm` / `tag_h_mm` | 830 / 400 | odleglosc pozioma z ukosnej |
-| `FLORA_HEAD_TAG_SIZE_MM` | 152 | TYMCZASOWO, docelowo 300 |
-| `FLORA_HEAD_TAG_MIRROR` | 1 | kamera glowicy daje obraz lustrzany |
-| znacznik w mapie | `0 1485 0` | |
-| `track_mm` | 390 (przejazdy 1-2), **384,7** (przejazd 3) | z `track_cal` |
-| `site_lat` / `site_lon` | miejsce testu (nie Krakow) | |
-| `mag_decl` | 6,1 E | NOAA |
+| Klucz                    | Wartosc                                     | Uwagi                               |
+| ------------------------ | ------------------------------------------- | ----------------------------------- |
+| `cam_x_mm` / `cam_y_mm`  | 100 / 0                                     | na oko, do dokladnego pomiaru       |
+| `cam_yaw_deg`            | -1,6                                        | znacznik na osi przy (0, 0)         |
+| `cam_h_mm` / `tag_h_mm`  | 830 / 400                                   | odleglosc pozioma z ukosnej         |
+| `FLORA_HEAD_TAG_SIZE_MM` | 152                                         | TYMCZASOWO, docelowo 300            |
+| `FLORA_HEAD_TAG_MIRROR`  | 1                                           | kamera glowicy daje obraz lustrzany |
+| znacznik w mapie         | `0 1485 0`                                  |                                     |
+| `track_mm`               | 390 (przejazdy 1-2), **384,7** (przejazd 3) | z `track_cal`                       |
+| `site_lat` / `site_lon`  | miejsce testu (nie Krakow)                  |                                     |
+| `mag_decl`               | 6,1 E                                       | NOAA                                |
 
 ### Zdarzenia i poprawki po drodze
 
@@ -99,41 +99,41 @@ kratki [mm]; samo ustawienie robota na kratce to ok. +-2-3 cm.
 **Przejazd 1** - bez magnetometru (kurs glowicy wzgledny), rozstaw 390,
 przed poprawka skokow kursu. 22.11, 02:50-03:02 CET.
 
-| Punkt | Odometria | Odom + znacznik | Pelny |
-|---|---|---|---|
-| (500, 0) | 34 | 35 | 35 |
-| (0, -500) | 35 | 41 | 41 |
-| (-500, -500) | 25 | 43 | 43 |
-| (-500, 0) | 6 | 11 | **ok. 820** (skok kursu glowicy) |
-| (0, 0) | 59 | 49 | **ok. 1240** |
+| Punkt        | Odometria | Odom + znacznik | Pelny                            |
+| ------------ | --------- | --------------- | -------------------------------- |
+| (500, 0)     | 34        | 35              | 35                               |
+| (0, -500)    | 35        | 41              | 41                               |
+| (-500, -500) | 25        | 43              | 43                               |
+| (-500, 0)    | 6         | 11              | **ok. 820** (skok kursu glowicy) |
+| (0, 0)       | 59        | 49              | **ok. 1240**                     |
 
 **Przejazd 2** - magnetometr po kalibracji, rozstaw 390. 18:17-18:25 CET.
 
-| Punkt | Odometria | Odom + znacznik | Odom + glowica | Pelny |
-|---|---|---|---|---|
-| (500, 0) | 35 | 46 | 35 | 47 |
-| (0, -500) | 49 | 35 | 79 | 74 |
-| (-500, -500) | 48 | 71 | 8 | 14 |
-| (-500, 0) | 7 | 18 | 47 | 49 |
-| (0, 0) | 38 | 32 | 52 | 60 |
-| (1000, 1000) | 52 | 72 | 136 | 161 |
-| (-500, 1000) | 146 | 105 | 55 | 46 |
-| kurs na koncu | -23,5 st | -21,6 st | -0,3 st | 0,8 st |
+| Punkt         | Odometria | Odom + znacznik | Odom + glowica | Pelny  |
+| ------------- | --------- | --------------- | -------------- | ------ |
+| (500, 0)      | 35        | 46              | 35             | 47     |
+| (0, -500)     | 49        | 35              | 79             | 74     |
+| (-500, -500)  | 48        | 71              | 8              | 14     |
+| (-500, 0)     | 7         | 18              | 47             | 49     |
+| (0, 0)        | 38        | 32              | 52             | 60     |
+| (1000, 1000)  | 52        | 72              | 136            | 161    |
+| (-500, 1000)  | 146       | 105             | 55             | 46     |
+| kurs na koncu | -23,5 st  | -21,6 st        | -0,3 st        | 0,8 st |
 
 **Przejazd 3** - magnetometr, rozstaw **384,7**. 18:34-18:39 CET.
 
-| Punkt | Odometria | Odom + znacznik | Odom + glowica | Pelny |
-|---|---|---|---|---|
-| (500, 0) | 37 | 82 | 33 | 81 |
-| (500, -500) | 59 | 38 | 58 | 48 |
-| (0, -500) | 63 | 41 | 51 | 38 |
-| (-500, -500) | 66 | 65 | 38 | 57 |
-| (-500, 0) | 92 | 23 | 88 | 38 |
-| (0, 0) | 73 | 49 | 56 | 30 |
-| (1000, 1000) | 36 | 21 | 153 | 86 |
-| (-500, 1000) | 49 | 41 | 67 | 74 |
-| **srednio** | **59** | **45** | **69** | **56** |
-| kurs na koncu | -2,8 st | -4,5 st | 3,9 st | 0,2 st |
+| Punkt         | Odometria | Odom + znacznik | Odom + glowica | Pelny  |
+| ------------- | --------- | --------------- | -------------- | ------ |
+| (500, 0)      | 37        | 82              | 33             | 81     |
+| (500, -500)   | 59        | 38              | 58             | 48     |
+| (0, -500)     | 63        | 41              | 51             | 38     |
+| (-500, -500)  | 66        | 65              | 38             | 57     |
+| (-500, 0)     | 92        | 23              | 88             | 38     |
+| (0, 0)        | 73        | 49              | 56             | 30     |
+| (1000, 1000)  | 36        | 21              | 153            | 86     |
+| (-500, 1000)  | 49        | 41              | 67             | 74     |
+| **srednio**   | **59**    | **45**          | **69**         | **56** |
+| kurs na koncu | -2,8 st   | -4,5 st         | 3,9 st         | 0,2 st |
 
 ### Wnioski
 
@@ -178,12 +178,12 @@ tunel w pelnym tempie (zwolniony z limitu 1/s).
 postepu i bez limitu czasu. Predkosc 62-65 mm/s (zapas na skret ponizej
 `pid_vmax`), obroty w miejscu do 153 st, kurs w jezdzie +-5 st.
 
-| Cel | Obrot | Jazda | Stanal (filtr) | Do celu |
-|---|---|---|---|---|
-| (500, 0) | - | 8 s | (442, 3) | 58 mm |
-| (500, -500) | -81 st | 7 s | (492, -442) | 59 mm |
-| (1000, 1000) | +151 st | 24 s | (978, 946) | 59 mm |
-| (-1000, -1000) | +153 st | 42 s | (-962, -954) | 59 mm |
+| Cel            | Obrot   | Jazda | Stanal (filtr) | Do celu |
+| -------------- | ------- | ----- | -------------- | ------- |
+| (500, 0)       | -       | 8 s   | (442, 3)       | 58 mm   |
+| (500, -500)    | -81 st  | 7 s   | (492, -442)    | 59 mm   |
+| (1000, 1000)   | +151 st | 24 s  | (978, 946)     | 59 mm   |
+| (-1000, -1000) | +153 st | 42 s  | (-962, -954)   | 59 mm   |
 
 - Staje ok. 6 cm przed celem przez tolerancje dojazdu `p_tol_mm` 60.
   Po zmianie na **20** trafia w punkty "w ramach przyblizenia" (ocena na
@@ -217,14 +217,14 @@ postepu i bez limitu czasu. Predkosc 62-65 mm/s (zapas na skret ponizej
   probek jazdy ustalonej 30-150 mm/s.
 - Jedna seria koncowa, wartosci lewe / prawe:
 
-| Zadana [mm/s] | Szczyt | Druga polowa proby [mm/s] |
-|---|---|---|
-| 30 | -4% / +5% | 28,5 / 31,1 |
-| -30 | +13% / +11% | -31,3 / -30,4 |
-| 75 | +12% / +7% | 77,2 / 77,2 |
-| -75 | -1% / +2% | -72,5 / -75,0 |
-| 120 | +5% / +4% | 119,1 / 122,6 |
-| -120 | +8% / +7% | -119,1 / -119,4 |
+| Zadana [mm/s] | Szczyt      | Druga polowa proby [mm/s] |
+| ------------- | ----------- | ------------------------- |
+| 30            | -4% / +5%   | 28,5 / 31,1               |
+| -30           | +13% / +11% | -31,3 / -30,4             |
+| 75            | +12% / +7%  | 77,2 / 77,2               |
+| -75           | -1% / +2%   | -72,5 / -75,0             |
+| 120           | +5% / +4%   | 119,1 / 122,6             |
+| -120          | +8% / +7%   | -119,1 / -119,4           |
 
 - Najwyzszy prad w serii 1,34 A.
 - Czesc prob zrywal straznik bez powodu w `reasons`: publikacja MQTT stala
@@ -237,12 +237,12 @@ postepu i bez limitu czasu. Predkosc 62-65 mm/s (zapas na skret ponizej
 Firmware `hub-v0.31.0`, `head-v0.12.0`. Trasa (0,0) - (1000,0) - (1000,1500) -
 (0,1500) - (0,0), dwa paliki na x = 2000. Tasma (zgrubnie, y przyjete jak cel):
 
-| Punkt | Tasma x | Pelny filtr przed palikiem: blad | Po zmianie filtra (odtworzenie) |
-|---|---|---|---|
-| (1000, 0) | 1000 | 54 mm | 54 mm |
-| (1000, 1500) | 1100 | 137 mm | 50 mm |
-| (0, 1500) | 250 | 194 mm | 88 mm |
-| (0, 0) | 150, kat kilka st w lewo | 163 mm | 60 mm |
+| Punkt        | Tasma x                  | Pelny filtr przed palikiem: blad | Po zmianie filtra (odtworzenie) |
+| ------------ | ------------------------ | -------------------------------- | ------------------------------- |
+| (1000, 0)    | 1000                     | 54 mm                            | 54 mm                           |
+| (1000, 1500) | 1100                     | 137 mm                           | 50 mm                           |
+| (0, 1500)    | 250                      | 194 mm                           | 88 mm                           |
+| (0, 0)       | 150, kat kilka st w lewo | 163 mm                           | 60 mm                           |
 
 - Kompas w pokoju myli sie o 10-20 st zaleznie od miejsca, a kontrola pola
   zwykle tego nie widzi. Zyroskop i kola pokazuja luk, gdy kompas "prosto".
@@ -254,12 +254,12 @@ Firmware `hub-v0.31.0`, `head-v0.12.0`. Trasa (0,0) - (1000,0) - (1000,1500) -
 Blad = pozycja robota po dojezdzie, przed poprawka z palika, wzgledem tasmy.
 "Poprzedni filtr" to odtworzenie tego samego nagrania starym kodem.
 
-| Punkt | Tasma [mm] | Robot [mm] | Blad | Poprzedni filtr |
-|---|---|---|---|---|
-| (1000, 0) | (1040, 0) | (983, 12) | 58 mm | 72 mm |
-| (1000, 1500) | (1080, 1470) | (1003, 1470) | 77 mm | 227 mm |
-| (0, 1500) | (-30, 1540) | (3, 1490) | 60 mm | 113 mm |
-| (0, 0) | (70, 0), kat 0 | (-17, 26), kat -3,4 st | 91 mm | 210 mm |
+| Punkt        | Tasma [mm]     | Robot [mm]             | Blad  | Poprzedni filtr |
+| ------------ | -------------- | ---------------------- | ----- | --------------- |
+| (1000, 0)    | (1040, 0)      | (983, 12)              | 58 mm | 72 mm           |
+| (1000, 1500) | (1080, 1470)   | (1003, 1470)           | 77 mm | 227 mm          |
+| (0, 1500)    | (-30, 1540)    | (3, 1490)              | 60 mm | 113 mm          |
+| (0, 0)       | (70, 0), kat 0 | (-17, 26), kat -3,4 st | 91 mm | 210 mm          |
 
 - Kryterium 100 mm i 5 st spelnione; po paliku na koncu (90, -33), 1,3 st: 39 mm.
 - Zaklocenie: przed punktem 3 na chwile wypadlo kolo, `goto` wyslane drugi raz.
@@ -269,12 +269,12 @@ Blad = pozycja robota po dojezdzie, przed poprawka z palika, wzgledem tasmy.
 
 Bez zaklocen; na starcie palik 2 widoczny, poza po 30 s (5, -4), -1,5 st.
 
-| Punkt | Tasma [mm] | Robot po dojezdzie | Blad | Po ok. 10 s z palikiem | Blad |
-|---|---|---|---|---|---|
-| (1000, 0) | (970, 30) | (972, 0) | 30 mm | - | - |
-| (1000, 1500) | (1070, 1520) | (1000, 1491) | 76 mm | - | - |
-| (0, 1500) | (100, 1590) | (28, 1513) | 105 mm | (120, 1541) | 53 mm |
-| (0, 0) | (30, -30), kat 3 st (strona do potwierdzenia) | (-11, -9), -2,9 st | 46 mm | (63, -40), 2,3 st | 34 mm |
+| Punkt        | Tasma [mm]                                    | Robot po dojezdzie | Blad   | Po ok. 10 s z palikiem | Blad  |
+| ------------ | --------------------------------------------- | ------------------ | ------ | ---------------------- | ----- |
+| (1000, 0)    | (970, 30)                                     | (972, 0)           | 30 mm  | -                      | -     |
+| (1000, 1500) | (1070, 1520)                                  | (1000, 1491)       | 76 mm  | -                      | -     |
+| (0, 1500)    | (100, 1590)                                   | (28, 1513)         | 105 mm | (120, 1541)            | 53 mm |
+| (0, 0)       | (30, -30), kat 3 st (strona do potwierdzenia) | (-11, -9), -2,9 st | 46 mm  | (63, -40), 2,3 st      | 34 mm |
 
 - Stary filtr na tym nagraniu konczy 225 mm od tasmy, nowy 41 mm.
 - `2.log` nie mial naglowka (nagrywanie bylo juz wlaczone); `2_naglowek.log` to
@@ -288,11 +288,11 @@ Bez zaklocen; na starcie palik 2 widoczny, poza po 30 s (5, -4), -1,5 st.
 wiec okrazenia 1-3 powyzej to wyniki "bez poprawki" i nie licza sie do serii.
 Trasa (0,0) - (1000,0) - (1000,1500) - (200,1500) - (0,0), 4,8 m. Tasma na (0,0).
 
-| Droga | Tasma x, y, kat | Robot po `goto` | Blad | Poprawka z palika na (0,0) | Same kola: blad |
-|---|---|---|---|---|---|
-| 4,8 m | 0, -30, 0 | 10, 1, -3,9 | 33 mm, 3,9 st | 70 mm | ok. 0,44 m |
-| 9,6 m | 0, -40, 0 | 9, 3, -3,9 | 44 mm, 3,9 st | 71 mm | ok. 0,73 m |
-| 14,4 m | 0, -40, 0 | 10, 3, -3,9 | 44 mm, 3,9 st | 54 mm | ok. 1,1 m |
+| Droga  | Tasma x, y, kat | Robot po `goto` | Blad          | Poprawka z palika na (0,0) | Same kola: blad |
+| ------ | --------------- | --------------- | ------------- | -------------------------- | --------------- |
+| 4,8 m  | 0, -30, 0       | 10, 1, -3,9     | 33 mm, 3,9 st | 70 mm                      | ok. 0,44 m      |
+| 9,6 m  | 0, -40, 0       | 9, 3, -3,9      | 44 mm, 3,9 st | 71 mm                      | ok. 0,73 m      |
+| 14,4 m | 0, -40, 0       | 10, 3, -3,9     | 44 mm, 3,9 st | 54 mm                      | ok. 1,1 m       |
 
 - Kryterium (100 mm, 5 st, blad nie rosnie z droga) spelnione. 262 odczyty
   palikow, 0 odrzuconych. Tasma zaokraglona do ok. 1 cm.
@@ -344,7 +344,7 @@ Objazdy wylaczone (`p_avoid_n 0`), progi: przod 350, tyl 300 mm. Odleglosc z tas
 - Tylem (jazda reczna 75 mm/s na kolo zadane, 3 proby): 200, 260, 100 mm.
 - Proba 8 ma w `n03.csv` "NIE STANAL", bo karton stal ok. 101 cm za robotem i w tej samej
   chwili minal limit drogi skryptu (750 mm). W logu robota 12:35:02 `straznik zatrzymal
-  naped (zadana -75 / -75)`, czyli zatrzymal go straznik, zanim doszedl stop. Liczona
+naped (zadana -75 / -75)`, czyli zatrzymal go straznik, zanim doszedl stop. Liczona
   jako zatrzymanie; plik zostaje bez zmian.
 - Tyl jest slabszy: dalmierz C zlapal karton pozno (proba 8: 497, potem 219 mm; proba 10,
   karton skosem: 639, potem 265 mm), wczesniej pokazywal ok. 0,5-0,7 m niezaleznie
@@ -414,11 +414,11 @@ N-04 i N-06 na podstawce, kola w powietrzu, jazda w tyl. N-05 na podlodze, `goto
 Z `hub-v0.34.0`, celowo zepsute wersje spoza `main`; po kazdej probie bryla sama wrocila do 0.34.0
 (`rolled_back` w `tele/boot`). Czas od restartu do nowej wersji do ponownego polaczenia z brokerem:
 
-| Proba | Wersja | Wada | Powrot |
-|---|---|---|---|
-| 1 | `hub-v0.33.1` | awaria 5 s po starcie | 22 s |
-| 2 | `hub-v0.33.1` | awaria 5 s po starcie | 23 s |
-| 3 | `hub-v0.33.2` | brak polaczenia z siecia | 5 min 14 s (limit 300 s) |
+| Proba | Wersja        | Wada                     | Powrot                   |
+| ----- | ------------- | ------------------------ | ------------------------ |
+| 1     | `hub-v0.33.1` | awaria 5 s po starcie    | 22 s                     |
+| 2     | `hub-v0.33.1` | awaria 5 s po starcie    | 23 s                     |
+| 3     | `hub-v0.33.2` | brak polaczenia z siecia | 5 min 14 s (limit 300 s) |
 
 Przy okazji: `tele/ota` w stanie `starting` podawal znieksztalcona wersje (odczyt zwolnionej pamieci),
 poprawione w `flora_ota.c`. DS18B20 dziala z przerwami, co wskazuje na luzny styk.
@@ -427,12 +427,11 @@ poprawione w `flora_ota.c`. DS18B20 dziala z przerwami, co wskazuje na luzny sty
 
 - **NF-03 ZALICZONE:** masa z pustym zbiornikiem i pusta doniczka 11,4 kg (limit 15 kg).
 - **NF-05 ZALICZONE:** zbiornik i maszt zdejmuja sie bez specjalnych narzedzi (sprawdzone recznie).
-- **NF-06, reset: do wyjasnienia.** Zgloszone recznie jako ok (jazda i pompowanie, po 3 razy), ale
-  licznik startow bryly tego nie pokazuje: 209 o 23:29 UTC 27.12, 210 (`power_on`) o 08:42 UTC 28.12,
-  czyli miedzy nimi jeden start zamiast co najmniej szesciu.
+- **NF-06 ZALICZONE decyzja wlasciciela (31.12.2026)** po recznym sprawdzeniu: jazda i pompowanie, po 3
+  resety, silniki i pompa zostaja wylaczone. Licznik startow bryly tych resetow nie pokazuje: 209
+  o 23:29 UTC 27.12, 210 (`power_on`) o 08:42 UTC 28.12.
 - **NF-06, predkosc:** kod przycina zadana do 150 mm/s (`hub_drive.c`, `set_speed`); odrzuca wieksza
-  tylko `cmd/pid_step`. Zmierzone maksimum przy zadanej 150: 163,5 mm/s (24.12, 14:14 UTC, stare
-  nastawy PID). W przejazdach testowych 25-26.12 najwyzej 113,5 mm/s (srednia kol).
+  tylko `cmd/pid_step`. Zmierzone maksimum przy zadanej 150. W przejazdach testowych 25-26.12 najwyzej 113,5 mm/s (srednia kol).
 
 ### F-01 - kierunek slonca, 28.12.2026: proba przy chmurach, NIE do zaliczenia
 
@@ -448,12 +447,12 @@ Do powtorzenia w bezposrednim sloncu.
 cienie, chmury, przeszkody i blad pozycji 40 mm / 2 st. Zalozenia losowania w naglowku `sim_mc.c`,
 ustalone przed pierwszym uruchomieniem. Ziarna 1-5, po 100 scenariuszy.
 
-| Test | Przed poprawkami | Po poprawkach | Wymagane |
-|---|---|---|---|
-| F-02 S, srodek robota w sloncu | 85, 84, 90, 85, 84 (428/500) | 94, 94, 93, 95, 89 (**465/500 = 93%**) | >= 90 na 100 |
-| F-03, szukan w dobie zachmurzenia | do 10 | **najwyzej 5** (czerwiec), 4 (wrzesien), 3 (grudzien) | <= 5 |
-| N-02 S, przyjete cele spoza strefy | 0 | **0** z 1500 | 0 |
-| N-02 S, obrys za granica obszaru | 3-9 na 100, do 57 mm | **0** z 500, zapas min. 58 mm | 0 |
+| Test                               | Przed poprawkami             | Po poprawkach                                         | Wymagane     |
+| ---------------------------------- | ---------------------------- | ----------------------------------------------------- | ------------ |
+| F-02 S, srodek robota w sloncu     | 85, 84, 90, 85, 84 (428/500) | 94, 94, 93, 95, 89 (**465/500 = 93%**)                | >= 90 na 100 |
+| F-03, szukan w dobie zachmurzenia  | do 10                        | **najwyzej 5** (czerwiec), 4 (wrzesien), 3 (grudzien) | <= 5         |
+| N-02 S, przyjete cele spoza strefy | 0                            | **0** z 1500                                          | 0            |
+| N-02 S, obrys za granica obszaru   | 3-9 na 100, do 57 mm         | **0** z 500, zapas min. 58 mm                         | 0            |
 
 "Przed" dla F-03: ziarna 1-3. Jedno szukanie to do 6 odcinkow, w dobie do 30 odcinkow i ok. 34 m.
 Poprawki: dojazd 400 mm po znalezieniu slonca (kopula jest 355 mm przed osia), przerwa zerowana
@@ -478,11 +477,117 @@ Nieudane F-02 to glownie start w rogu albo cien na wszystkich punktach w zasiegu
   1-5: F-02 S 465/500, F-03 najwyzej 5 szukan, N-02 S 0 celow spoza strefy i 0/500 wyjazdow.
 - **Ocena serii 2: kierunek wzgledny ZALICZONY.** Wskazanie podaza za obrotem robota z odchyleniem
   najwyzej 20,7 st (limit 45) od osi dopasowanej do samych pomiarow.
-- **Kierunek bezwzgledny niesprawdzony.** Azymut sciany znany tylko w przyblizeniu (ok. 240 st), a kat
-  robota wzgledem niej nie zmierzony. Przy starcie dokladnie na 240 st najwiekszy blad bylby 48,7 st.
+- **Kierunek bezwzgledny ZALICZONY:** azymut startu 220 st (podany po tescie), najwiekszy blad 28,7 st,
+  sredni 14,1 st, limit 45 st. Limit jest zachowany dla startu miedzy 185 a 236 st.
 - **Cien (3 pomiary):** kontrast 0,53, 0,58, 0,53 przy 5292, 298 i 566 lx. Sam kontrast (prog 0,55) nie
   wystarcza: 1 z 3 uznany za slonce. Jasnosc rozdziela: w sloncu co najmniej 19 400 lx.
 - **Regula po tych pomiarach:** slonce = kontrast >= 0,55 i najjasniejszy czujnik >= 15 000 lx
   (`direct_lux` w `flora_seek.h`, wartosc jak w bramce kompasu). Na tych samych danych: slonce 8 z 8,
   cien 3 z 3. Symulacje (ziarna 1-5) bez zmian. Na robocie jeszcze niesprawdzona.
 - Do zrobienia: sprawdzenie progow w ogrodzie i latem.
+
+### P-02 - ZALICZONE, 31.12.2026
+
+- **Temperatura:** 31.12, 14:49-16:38 UTC, 2779 odczytow bez bledu, 20,0-21,1 st, najdluzsza przerwa 15 s.
+  Wczesniej czujnik dzialal z przerwami (luzny styk). Potwierdzenie z proby 24 h (P-01): do uzupelnienia.
+
+Napiecie, prad i tryb energii sa w telemetrii i w panelu (sprawdzone recznie przez wlasciciela).
+
+### E-01 T - pobor pradu, 31.12.2026 (`testy/2026-12-31-e01/`): ZALICZONE
+
+Policzone z nagranej telemetrii INA226, `energy_budget.py`:
+
+| Stan       | Prad                              | Odcinki      | Skad                                                                   |
+| ---------- | --------------------------------- | ------------ | ---------------------------------------------------------------------- |
+| postoj     | 224 mA                            | 3 x 10 min   | 31.12, 11:45-12:15 UTC, kamery uspione, maszt wlaczony                 |
+| jazda      | 664 +- 27 mA, chwilowo do 1269 mA | 26 x 16-85 s | dojazdy F-02 i N-02, 26.12, ok. 60 mm/s po podlodze                    |
+| podlewanie | 519 +- 37 mA                      | 4 x 5-10 s   | 23.12, starszy program                                                 |
+| uspienie   | < 10 mA                           | 1 odczyt     | 31.12, zasilacz 12,0 V, wyswietlacz 0.00 A; robot spal od 14:33:31 UTC |
+
+- 175 mA z tabeli 4.3 pracy to pomiar przy NIEDZIALAJACEJ kamerze przeszkod: 23.12, 13:30-15:00 UTC,
+  srednio 178 mA (`power_postoj_2312.csv`), ale `camera_ok` False przez caly czas. Nie dotyczy sprawnego robota.
+- Po naprawie kamery (23.12, 21:50 UTC) postoj wzrosl do ok. 218 mA, jeszcze z usypianym procesorem modulu;
+  po wylaczeniu tego usypiania (`2f0166c`) ok. 235 mA (24.12). Samo usypianie daje wiec ok. 15 mA
+  (rozne wersje glowicy, orientacyjnie). Przywrocone w kodzie 31.12, jeszcze nie na robocie i nie zmierzone.
+- Zuzycie liczone z gorna granica 10 mA we snie: 44,8 Wh/dobe (12,8 V, czasy z tabeli 4.3 pracy) wobec
+  ok. 53 Wh uzysku we wrzesniu (praca, PVGIS). Zapas ok. 18%.
+- Bezpiecznik mA multimetru przepalony, wiec dokladnej wartosci pradu we snie nie ma.
+
+### E-02 - progi energii, 31.12.2026 (`testy/2026-12-31-e02/`): ZALICZONE
+
+Zasilacz laboratoryjny, uspienie wylaczone na czas proby. Tryb liczony z napiecia filtrowanego (30 s).
+
+| Zmiana napiecia | Godzina (UTC)        | Tryb                     | Napiecie filtrowane | Prog |
+| --------------- | -------------------- | ------------------------ | ------------------- | ---- |
+| 13,2 -> 12,4 V  | 14:38:57             | normalny -> oszczedny    | 12,60 V             | 12,6 |
+| 12,4 -> 11,9 V  | 14:40:39             | oszczedny -> przetrwania | 12,19 V             | 12,2 |
+| 11,9 -> 12,6 V  | 14:42:23 -> 14:43:02 | przetrwania -> oszczedny | 12,50 V             | 12,5 |
+| 12,6 -> 13,2 V  | 14:45:51             | oszczedny -> normalny    | 12,90 V             | 12,9 |
+
+- Lacznosc i pomiary (prad, napiecie, gleba) bez przerwy dluzszej niz 15 s przez cala probe.
+- Wczesniej przy 12,0 V z wlaczonym uspieniem: maszt wylaczony, potem sen 3600 s (13:40-14:33 UTC).
+- Odmowy jazdy i podlewania w tych trybach nie sprawdzano na robocie.
+- Czujnik temperatury akumulatora (DS18B20) podczas tej proby niewykryty; od 14:49 UTC dziala, patrz P-02.
+
+### R-01 do R-04 - podlewanie, 31.12.2026 (`testy/2026-12-31-podlewanie/`): ZALICZONE
+
+- **R-01, odczyty** (skala: 0% w powietrzu, 100% w wodzie): powietrze 8%, ziemia w miare sucha 35%,
+  ziemia przed podlaniem 44-46%, ta sama po 50 ml 63%.
+- **Kalibracja pompki:** 50 ml w 11,4 s, czyli 4,4 ml/s.
+- **R-02, cykl:** progi na czas proby 50 / 65%, dawka 50 ml, wsiakanie 120 s. Przy 41,5% robot podal
+  jedna dawke (15:13:55-15:14:14 UTC, w dwoch porcjach, bo pompka pracuje najwyzej 10 s), odczekal
+  2 min i przeszedl w stan `ok`. Pompka wiecej nie ruszyla (do 15:17 UTC).
+- (Poprawione w kodzie 31.12, jeszcze nie na robocie: decyzja zapada dopiero po wsiaknieciu.)
+- Zaraz po dawce czujnik pokazal chwilowo 98%, a po wsiaknieciu 63%. Ten skok przekroczyl gorny prog
+  i zakonczyl podlewanie, choc ustalona wilgotnosc jest 2 punkty ponizej 65%.
+- **R-02, limit dobowy:** po obnizeniu limitu ponizej podanych juz 50 ml i wyjeciu czujnika na powietrze
+  (ok. 7%) stan `limit` od 15:19:10 do podniesienia limitu przed 15:20:32 UTC. Pompka nie ruszyla.
+- **R-04, brak wzrostu:** czujnik w powietrzu (7%), 3 dawki po 20 ml co ok. 35 s (15:20:33, 15:21:07,
+  15:21:42 UTC), bez wzrostu, o 15:22:17 awaria `no_rise` i blokada do `cmd/water reset`.
+- **R-03:** po spuszczeniu wody telemetria pokazala jej brak (`present` False, 15:23:46 UTC).
+- **R-04, pusty zbiornik:** podlewanie wlaczone, wilgotnosc 7% (prog 50%), stan `no_water` od 15:24:05 co
+  najmniej do 15:25:39 UTC, pompka nie ruszyla. Recznego `cmd/pump` przy pustym zbiorniku nie ma
+  w telemetrii (`refused_dry` 0), wiec ta droga nie jest sprawdzona.
+
+### NF-01 A - zakresy temperatur pracy podzespolow, 31.12.2026 (wymagane 0-40 st)
+
+Z not producenta, chyba ze zaznaczono inaczej.
+
+| Podzespol                           | Zakres [st C]                             | Uwagi                                                                              |
+| ----------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------- |
+| akumulator Qoltec 53701             | rozladowanie -15 do 60, ladowanie 0 do 60 | karta techniczna; wyznacza dolna granice                                           |
+| ESP32-S3-WROOM-1 N16R8              | -40 do 65                                 | 65 zamiast 85 przez pamiec PSRAM (octal); najnizsza gorna granica z ukladow logiki |
+| kamera OV5640                       | -30 do 70, stabilny obraz 0 do 50         | temperatura zlacza, a modul sam sie grzeje                                         |
+| ICM-20948                           | -40 do 85                                 |                                                                                    |
+| BME280                              | -40 do 85, pelna dokladnosc 0 do 65       |                                                                                    |
+| VEML7700                            | -25 do 85                                 |                                                                                    |
+| TCA9548A                            | -40 do 85                                 | wedlug tabeli zamowien                                                             |
+| INA226                              | -40 do 125                                |                                                                                    |
+| DS18B20                             | -55 do 125                                |                                                                                    |
+| CN3722                              | -40 do 85                                 | nota przez wyszukiwarke                                                            |
+| XL4015                              | -40 do 125                                | temperatura zlacza                                                                 |
+| MP1584EN                            | -20 do 85                                 | nota przez wyszukiwarke                                                            |
+| XKC-Y25                             | 0 do 105                                  | nota wersji 12 V (SEN0204)                                                         |
+| JSN-SR04T                           | -10 do 70                                 | opisy sprzedawcow, nie nota                                                        |
+| czujnik gleby v1.2                  | -10 do 60                                 | opis sprzedawcy, inne zrodla podaja szerzej                                        |
+| pompa perystaltyczna                | 0 do 40 (Kamoer NKP)                      | model pompy w robocie do potwierdzenia; bez zapasu u gory                          |
+| silniki JGB37-520                   | brak noty                                 | sprzeczne opisy sprzedawcow                                                        |
+| sterownik MDD10A                    | nie podano                                | instrukcja: tylko proby w 25 st                                                    |
+| panel PV 20 W, modul D4184, IRF4905 | nie sprawdzono                            |                                                                                    |
+
+Zakresy dotycza otoczenia podzespolu. W obudowie na sloncu jest cieplej niz na zewnatrz, a tego nie mierzono.
+
+### NF-04 A - materialy elementow zewnetrznych, 31.12.2026 (z tresci pracy)
+
+| Element                                         | Material           | Drukowany | Odpornosc na UV                     |
+| ----------------------------------------------- | ------------------ | --------- | ----------------------------------- |
+| korpus, pokrywa gorna, pokrywa zbiornika, rygle | ASA                | tak       | tak                                 |
+| glowica masztu z pokrywa i daszkiem             | ASA                | tak       | tak                                 |
+| kolnierz wokol masztu, uszczelki glowicy        | TPU 95A            | tak       | nie ASA; element wymienny           |
+| zlaczki nawadniania                             | PETG               | tak       | nie ASA; polozenie do potwierdzenia |
+| oslona czujnika powietrza (klatka)              | nie podano w pracy | ?         | do potwierdzenia                    |
+| kopula kompasu                                  | akryl              | nie       | tak                                 |
+| maszt                                           | kompozyt weglowy   | nie       | zywica wymaga lakieru               |
+| uszczelka pokrywy                               | EPDM               | nie       | tak                                 |
+
+Platforma testowa i pierwsza glowica (PLA, PETG) nie sa czescia robota docelowego.

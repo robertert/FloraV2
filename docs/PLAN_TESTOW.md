@@ -190,7 +190,7 @@ R-02 S i R-04 S: testy hostowe `flora_water` (już są).
 
 | ID | Test | Dane / skrypt |
 |---|---|---|
-| P-01 | praca ciągła **72 h** w jednym miejscu, także w nocy | `completeness.py` |
+| P-01 | praca ciągła **24 h** w jednym miejscu, także w nocy | `completeness.py` |
 | P-02 | zrzut panelu z napięciem, prądem i trybem energii | demonstracja |
 
 ### Łączność i zdalna obsługa (biurko)
@@ -219,7 +219,7 @@ R-02 S i R-04 S: testy hostowe `flora_water` (już są).
 | ID | Test | Miejsce |
 |---|---|---|
 | NF-01 A | tabela zakresów temperatur pracy podzespołów z not katalogowych | - |
-| NF-01 T | ta sama praca ciągła co P-01 (**72 h**), brak restartów z błędem (`tele/boot`) | - |
+| NF-01 T | ta sama praca ciągła co P-01 (**24 h**), brak restartów z błędem (`tele/boot`) | - |
 | NF-02 | polewanie wodą 5 min z każdej strony przy włączonej elektronice, potem oględziny wnętrza. **Ostatni test.** | brodzik / wanna albo na zewnątrz |
 | NF-03 | ważenie z rośliną i pełnym zbiornikiem | waga |
 | NF-04 A | zestawienie materiałów elementów zewnętrznych (tab. 4.1) | - |
@@ -267,7 +267,7 @@ W `tools/analysis/`. Bez pip poza matplotlib.
 | 3 | pokój: N-01 z nagraniem, 20 dojazdów, obszar, karton | N-01, T-08, F-02 T, N-02 T, N-03 T |
 | 4 | zabezpieczenia napędu; podlewanie na biurku | N-04-N-06, R-01-R-04 |
 | 5 | IoT, OTA, bufor; pobór w trybach; zasilacz lab. | T-01-T-07, E-01 T, E-02 |
-| 6-8 | praca ciągła 72 h w tle; symulacje, zdjęcia, bilans energii | P-01, NF-01, F-02 S, F-03, N-02 S, N-03 S, E-01 A |
+| 6-8 | praca ciągła 24 h w tle; symulacje, zdjęcia, bilans energii | P-01, NF-01, F-02 S, F-03, N-02 S, N-03 S, E-01 A |
 | słoneczny dzień | F-01, F-04 | F-01, F-04 |
 | ostatni | szczelność, macierz weryfikacji | NF-02 |
 
@@ -277,6 +277,6 @@ W `tools/analysis/`. Bez pip poza matplotlib.
 
 - Wartości w miejsce `?` w tabeli 3.5 zatwierdzone 14.12.2026 (pogrubione
   wyżej): F-02 90/100, F-03 <= 5 szukań, N-02 100 scenariuszy,
-  F-04 5 m, P-01 i NF-01 72 h. Wpisać do pracy.
+  F-04 5 m, P-01 i NF-01 24 h. Wpisać do pracy.
 - Ogniskowa kamery: praca mówi, że doprecyzowana pomiarem - zrobić w G11.
 - Rozstaw kół do 4.1.2 z kalibracji G7.

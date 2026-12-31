@@ -25,9 +25,13 @@ export function silentStreams(lastSeen: Readonly<Record<string, number>>, now: n
     .map(([, name]) => name);
 }
 
+/** Akumulatora LiFePO4 nie wolno ladowac ponizej 0 st C; ostrzegamy z zapasem. */
+export const BATT_COLD_C = 5;
+export const BATT_FREEZE_C = 0;
+
 /** Rodzaj uwagi - klient dobiera po nim akcje (np. "Kasuj utyk"). */
 export type AlertId =
-  | "broker" | "offline" | "stall" | "tank" | "water" | "uart" | "mission" | "battery"
+  | "broker" | "offline" | "stall" | "tank" | "water" | "uart" | "mission" | "battery" | "cold"
   | "mast" | "guard" | "pilot" | "compass" | "silent";
 export interface Alert { id: AlertId; level: "bad" | "warn"; text: string }
 
@@ -58,6 +62,14 @@ export function alerts({ data: d, connected, status, silent = [] }: AlertInput):
   const en = d["tele/energy"];
   if (en?.mode === "survival") bad("battery", "bateria: tryb przetrwania");
   else if (en?.mode === "save") warn("battery", "bateria: tryb oszczędny");
+
+  const temps = (d["tele/temp"]?.c ?? []).filter((t): t is number => typeof t === "number" && Number.isFinite(t));
+  if (temps.length) {
+    const t = Math.min(...temps);
+    const shown = t.toFixed(1).replace(".", ",") + "°C";
+    if (t <= BATT_FREEZE_C) bad("cold", "akumulator " + shown + ": nie wolno ładować, przenieś robota do ciepła");
+    else if (t < BATT_COLD_C) warn("cold", "akumulator " + shown + ": blisko 0°C, przenieś robota do ciepła");
+  }
 
   if (d["tele/mast"]?.on === false) warn("mast", "maszt wyłączony, głowica bez zasilania");
   const sf = d["tele/safety"];

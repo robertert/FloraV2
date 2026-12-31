@@ -11,6 +11,8 @@
  * ZASADA: histereza na medianie wilgotnosci.
  *   mediana < dry_pct  -> trzeba podlac
  *   mediana > wet_pct  -> dosc
+ * Ocena tylko przed dawka i po wsiaknieciu, nie w trakcie: woda lejaca sie
+ * przy czujniku chwilowo zawyza odczyt (31.12.2026: 98 %, po wsiaknieciu 63 %).
  * Miedzy dawkami czas wsiakania soak_s: woda dochodzi do czujnika po
  * minutach, wiec podlewanie "az czujnik pokaze mokro" przelaloby doniczke.
  *

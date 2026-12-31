@@ -2,7 +2,7 @@
  * @file cam_net.h
  * @brief WiFi modulu kamery przeszkod, wlaczane na zadanie: logi, podglad, OTA.
  *
- * Radio na stale bierze prad bez potrzeby, wiec zwykle jest
+ * Radio na stale zjadaloby cala oszczednosc z lekkiego snu, wiec zwykle jest
  * wylaczone. Rusza, gdy:
  *   - panel poprosi: headcmd/cam_wifi <sekundy> (glowica przekazuje po kablu),
  *   - nowa wersja po OTA czeka na potwierdzenie,
@@ -36,6 +36,9 @@ void cam_net_head_seen(void);
 
 /** Czas pracy WiFi od teraz [s]; 0 konczy. Przycinane do godziny. */
 void cam_net_request(uint32_t seconds);
+
+/** WiFi dziala albo ma zaraz ruszyc - procesor nie moze wtedy zasypiac. */
+bool cam_net_on(void);
 
 /** Konfiguracja detektora: wysokosc i kierunek przodu z NVS (domyslne
  *  w flora_cam_board.h). Czytana raz, w cam_net_early() - zmiana po restarcie. */

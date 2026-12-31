@@ -1,0 +1,5 @@
+time,msg
+2026-12-31T14:38:57.328+00:00,tryb energii: normal -> save (12.60 V)
+2026-12-31T14:40:39.802+00:00,tryb energii: save -> survival (12.19 V)
+2026-12-31T14:43:02.799+00:00,tryb energii: survival -> save (12.50 V)
+2026-12-31T14:45:51.842+00:00,tryb energii: save -> normal (12.90 V)

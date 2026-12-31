@@ -71,6 +71,16 @@ static void fault(flora_water_t *w, flora_water_fault_t f)
     w->remaining_ml = 0.0f;
 }
 
+/** Histereza: czy trzeba podlewac, wedlug ustalonej wilgotnosci. */
+static void update_need(flora_water_t *w)
+{
+    if (w->median < w->cfg.dry_pct) {
+        w->need = true;
+    } else if (w->median > w->cfg.wet_pct) {
+        w->need = false;
+    }
+}
+
 flora_water_out_t flora_water_update(flora_water_t *w, const flora_water_in_t *in)
 {
     const flora_water_cfg_t *c = &w->cfg;
@@ -105,12 +115,10 @@ flora_water_out_t flora_water_update(flora_water_t *w, const flora_water_in_t *i
         }
     }
 
-    if (sensor_ok) {
-        if (w->median < c->dry_pct) {
-            w->need = true;
-        } else if (w->median > c->wet_pct) {
-            w->need = false;
-        }
+    /* W trakcie dawki i wsiakania odczyt jest zawyzony (woda leje sie przy
+     * czujniku), wiec o dalszym podlewaniu decyduje dopiero wynik po wsiaknieciu. */
+    if (sensor_ok && w->state != FLORA_WATER_DOSING && w->state != FLORA_WATER_SOAK) {
+        update_need(w);
     }
 
     switch (w->state) {
@@ -160,6 +168,7 @@ flora_water_out_t flora_water_update(flora_water_t *w, const flora_water_in_t *i
                 fault(w, FLORA_WATER_FAULT_NO_RISE);
                 break;
             }
+            update_need(w);
         }
         enter(w, FLORA_WATER_OK, now);
         /* fallthrough - od razu ocena, czy potrzebna kolejna dawka */

@@ -10567,10 +10567,9 @@
 		(on_board no)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "2742ca8e-8bcc-4c63-9ae3-ac268d251fdf")
 		(property "Reference" "U12"
-			(at 138.4301 181.61 0)
+			(at 151.384 184.912 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -10580,8 +10579,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "AJ-SR04M"
-			(at 135.8901 181.61 0)
+		(property "Value" "RCWL-1655"
+			(at 134.366 181.102 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -14948,10 +14947,9 @@
 		(on_board no)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "8a0267c5-b1ba-443f-8422-05dacb8a0cdf")
 		(property "Reference" "U13"
-			(at 163.8301 181.61 0)
+			(at 163.83 184.404 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -14961,10 +14959,10 @@
 				(justify left)
 			)
 		)
-		(property "Value" "AJ-SR04M"
+		(property "Value" "RCWL-1655"
 			(at 161.2901 181.61 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18412,10 +18410,9 @@
 		(on_board no)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "d372f6ad-b9e2-4eac-9ad3-ab37b81b1b77")
 		(property "Reference" "U11"
-			(at 151.1301 181.61 0)
+			(at 136.652 184.658 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -18425,8 +18422,8 @@
 				(justify left)
 			)
 		)
-		(property "Value" "AJ-SR04M"
-			(at 148.5901 181.61 0)
+		(property "Value" "RCWL-1655"
+			(at 148.844 181.356 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

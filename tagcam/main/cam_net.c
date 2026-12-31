@@ -46,6 +46,7 @@ static const char *TAG = "siec_kam";
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static int64_t      s_until_us;            /* do kiedy WiFi ma dzialac; 0 = wcale */
 static flora_link_handle_t s_link;
+static volatile bool s_on;                 /* siec ruszyla; wraca dopiero przez restart */
 static volatile bool s_head_seen;          /* glowica odezwala sie od startu */
 
 /* Wiadomosci od glowicy. Zapis do NVS robi zadanie sieci, nie odbiorcze. */
@@ -72,6 +73,8 @@ static bool time_left(void)
     portEXIT_CRITICAL(&s_lock);
     return left;
 }
+
+bool cam_net_on(void) { return s_on || time_left(); }
 
 static flora_ground_cfg_t s_ground = FLORA_GROUND_DEFAULT_CFG();
 
@@ -488,6 +491,7 @@ static void net_task(void *arg)
         }
         vTaskDelay(pdMS_TO_TICKS(200));
     }
+    s_on = true;
     take_messages();
     ESP_LOGI(TAG, "WiFi wlaczone na zadanie");
     static const flora_net_cfg_t cfg = {

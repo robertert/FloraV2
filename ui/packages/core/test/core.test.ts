@@ -115,6 +115,17 @@ describe("uwagi", () => {
     expect(a.map((x) => x.level)).toEqual(["bad", "warn", "warn"]);
     expect(a[2]!.text).toContain("glowica");
   });
+  it("zimny akumulator: ostrzezenie ponizej 5 st, alarm od 0 st, brak odczytu milczy", () => {
+    const at = (c: (number | null)[]) =>
+      alerts({ data: { "tele/temp": { c, err: 0, rescan: 0 } }, connected: true }).map((a) => a.id + ":" + a.level);
+    expect(at([5])).toEqual([]);
+    expect(at([4.9])).toEqual(["cold:warn"]);
+    expect(at([0])).toEqual(["cold:bad"]);
+    expect(at([-3.2])).toEqual(["cold:bad"]);
+    expect(at([20, 2])).toEqual(["cold:warn"]);
+    expect(at([null])).toEqual([]);
+    expect(at([])).toEqual([]);
+  });
   it("brak brokera", () => {
     expect(alerts({ data: {}, connected: false })[0]!.text).toBe("brak połączenia z brokerem");
   });

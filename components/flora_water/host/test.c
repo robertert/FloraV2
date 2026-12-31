@@ -34,6 +34,7 @@ typedef struct {
     flora_water_t w;
     uint32_t now;
     float soil;            /* prawdziwa wilgotnosc przy czujniku */
+    float splash;          /* chwilowe zawyzenie odczytu, gdy woda leje sie przy czujniku */
     float pending_ml;      /* woda w drodze do czujnika */
     uint32_t pending_at;
     bool  water;           /* zbiornik */
@@ -85,10 +86,14 @@ static void sim_tick(sim_t *s)
     s->soil -= DRY_RATE;
     if (s->soil < 0.0f) s->soil = 0.0f;
 
+    /* Swiezo polana ziemia przy czujniku: zawyzenie do minuty po porcji. */
+    const bool wet_now = s->splash > 0.0f &&
+                         (s->pump_run_ml > 0.0f || (s->pending_ml > 0.0f && s->now + 60 < s->pending_at));
+
     flora_water_in_t in = {
         .now_s = s->now,
         .soil_valid = s->sensor,
-        .soil_pct = s->soil,
+        .soil_pct = wet_now ? s->splash : s->soil,
         .water_present = s->water,
         .allowed = s->allowed,
         .pump_busy = s->pump_left_ml > 0.0f,
@@ -141,6 +146,17 @@ int main(void)
     sim_run(&s, 3 * 3600);
     check(s.o.state == FLORA_WATER_OK && s.total_ml <= 260.0f && s.soil < cfg.wet_pct,
           "wysychanie w pasmie histerezy: bez dawek");
+
+    /* --- woda leje sie przy czujniku: skok do 98 proc. nie konczy podlewania --- */
+    sim_init(&s, &cfg, 30.0f);
+    s.splash = 98.0f;
+    sim_run(&s, 80);
+    check(s.o.median_pct > 90.0f && s.o.state == FLORA_WATER_SOAK, "skok odczytu po dawce: dalej wsiakanie");
+    sim_run(&s, 700);
+    check(s.total_ml > 60.0f, "po wsiaknieciu nadal za sucho: kolejna dawka mimo skoku");
+    sim_run(&s, 3 * 3600);
+    check(s.o.state == FLORA_WATER_OK && s.total_ml >= 200.0f && s.total_ml <= 260.0f,
+          "ze skokami podaje tyle samo co bez nich");
 
     /* --- histereza: w pasmie miedzy progami bez dawek --- */
     sim_init(&s, &cfg, 45.0f);
