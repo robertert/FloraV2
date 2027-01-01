@@ -489,7 +489,7 @@ Nieudane F-02 to glownie start w rogu albo cien na wszystkich punktach w zasiegu
 ### P-02 - ZALICZONE, 31.12.2026
 
 - **Temperatura:** 31.12, 14:49-16:38 UTC, 2779 odczytow bez bledu, 20,0-21,1 st, najdluzsza przerwa 15 s.
-  Wczesniej czujnik dzialal z przerwami (luzny styk). Potwierdzenie z proby 24 h (P-01): do uzupelnienia.
+  Wczesniej czujnik dzialal z przerwami (luzny styk). Potwierdzenie z proby 24 h (P-01): 35768 odczytow bez bledu, 20,5-22,3 st.
 
 Napiecie, prad i tryb energii sa w telemetrii i w panelu (sprawdzone recznie przez wlasciciela).
 
@@ -591,3 +591,14 @@ Zakresy dotycza otoczenia podzespolu. W obudowie na sloncu jest cieplej niz na z
 | uszczelka pokrywy                               | EPDM               | nie       | tak                                 |
 
 Platforma testowa i pierwsza glowica (PLA, PETG) nie sa czescia robota docelowego.
+
+### P-01, NF-01 T - 24 h ciaglej pracy, 31.12.2026 15:30 - 1.01.2027 15:30 UTC (`testy/2026-12-31-p01/`): ZALICZONE
+
+- `hub-v0.35.0`, `head-v0.14.0`; sen, podlewanie, pilot i straznik wylaczone, robot na akumulatorze.
+- **Kompletnosc** (`completeness.py`, pomiar co 60 s): 0 brakow w 7 tematach (napiecie i prad, gleba, temperatura,
+  woda, pozycja, pogoda, slonce); najdluzsza przerwa 50 s.
+- **Restarty: brak.** Czas pracy bryly i glowicy na koncu 88845 s, licznik startow bryly caly czas 221. Powtorzone
+  wpisy `boot` to ponowne polaczenia z brokerem.
+- **Temperatura akumulatora (DS18B20):** 35768 odczytow bez bledu, 20,5-22,3 st.
+- **Zasilanie:** 13,22 -> 13,06 V, srednio 224 mA; do 13:50 UTC ok. 226 mA, potem ok. 190 mA.
+- NF-01 T: proba w temperaturze pokojowej, granic 0 i 40 st nie sprawdza.
