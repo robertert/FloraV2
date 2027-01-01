@@ -7,7 +7,7 @@
 # Domyslnie z AddressSanitizer i UBSan: lapia wyjscie poza tablice, uzycie
 # zwolnionej pamieci i niezdefiniowane zachowanie, ktorych sam wynik testu
 # nie pokaze. NIE lapia przepelnienia stosu zadania na ESP - na komputerze
-# stos ma megabajty (patrz docs/PRZEWODNIK.md, wykrywanie przeszkod).
+# stos ma megabajty (patrz docs/PRZEWODNIK.md, testy na komputerze).
 set -eu
 cd "$(dirname "$0")/../components"
 

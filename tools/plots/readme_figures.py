@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
-Wykresy do README z zapisanych przejazdow (testy/2026-11-22-plansza/).
+Wykresy do README z zapisanych przejazdow.
 
 Uzycie (z katalogu glownego repo):
-    python3 tools/plots/readme_figures.py
+    python3 tools/plots/readme_figures.py          # wykres z README (localization.png)
+    python3 tools/plots/readme_figures.py --all    # takze starsze, z testy/2026-11-22-plansza/
 
 Wynik: docs/img/*.png. Dane to CSV z tools/telemetry/export_run.py, wiec
 wykresy da sie odtworzyc bez robota i bez serwera.
 """
 import csv
 import os
+import sys
 from datetime import datetime
 
 import matplotlib
@@ -171,10 +173,43 @@ def heading_jump():
     plt.close(fig)
 
 
+def localization():
+    """N-01, 14,4 m bez resetu: to samo nagranie, trzy zestawy czujnikow."""
+    with open(os.path.join(ROOT, "docs", "wykresy", "warianty-n01.csv")) as f:
+        rows = list(csv.DictReader(f))
+    tape = (0.0, -40.0)                    # pomiar tasma na koncu, n01.csv
+    fig, axes = plt.subplots(1, 3, figsize=(10, 4.3), sharex=True, sharey=True)
+    for ax, (key, label, color) in zip(axes, [
+        ("odom", "Wheel odometry only", "#6b7280"),
+        ("head", "Wheels + magnetometer", "#d97706"),
+        ("full", "Full filter (runs on the robot)", "#2563eb"),
+    ]):
+        x = [float(r[key + "_x"]) for r in rows]
+        y = [float(r[key + "_y"]) for r in rows]
+        err = ((x[-1] - tape[0]) ** 2 + (y[-1] - tape[1]) ** 2) ** 0.5
+        ax.plot([0, 1, 1, 0.2, 0], [0, 0, 1.5, 1.5, 0], color="#9ca3af", lw=1, ls="--", label="planned route")
+        ax.plot([v / 1000 for v in x], [v / 1000 for v in y], color=color, lw=1.6, label="estimated path")
+        ax.plot(tape[0] / 1000, tape[1] / 1000, "o", ms=11, mfc="none", mec="black", mew=1.5,
+                ls="", label="true end (tape measure)")
+        ax.plot(x[-1] / 1000, y[-1] / 1000, "X", ms=9, color="#dc2626", mec="white", ls="",
+                label="estimated end")
+        ax.set_title(f"{label}\nend error {err:.0f} mm", fontsize=10)
+        ax.set_aspect("equal")
+        ax.set_xlabel("x [m]")
+    axes[0].set_ylabel("y [m]")
+    h, n = axes[2].get_legend_handles_labels()
+    fig.legend(h, n, loc="lower center", ncol=4, frameon=False, fontsize=9)
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.savefig(os.path.join(OUT, "localization.png"))
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    trajectory()
-    pid_step()
-    errors()
-    heading_jump()
+    localization()
+    if "--all" in sys.argv:
+        trajectory()
+        pid_step()
+        errors()
+        heading_jump()
     print("wykresy w", OUT)

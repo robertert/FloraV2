@@ -1,7 +1,5 @@
 # ui - panel WWW i apka na iPhone'a
 
-Co dalej: [`docs/TODO.md`](../docs/TODO.md), pierwsze uruchomienie u klienta.
-
 ```
 packages/core/   wspolny rdzen TS: typy tematow MQTT, store, mapa, kafelki, uwagi, dead-man jazdy
 apps/panel/      panel WWW (Vite + React)
